@@ -90,3 +90,43 @@ export function extraMinutes(j: Journey, js: Journey[]): string {
 export function fareLabel(amount: number): string {
   return amount.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 }
+
+/** Segment de la frise d'un itinéraire : marche, attente ou train (durée en minutes). */
+export type Segment =
+  | { kind: 'walk' | 'wait'; minutes: number }
+  | { kind: 'ride'; minutes: number; leg: Journey['legs'][number] };
+
+const minutesBetween = (a: string, b: string) =>
+  Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60_000));
+
+/** Frise proportionnelle (F22) : marche initiale, trains, correspondances, attentes, marche finale. */
+export function journeySegments(j: Journey): Segment[] {
+  const out: Segment[] = [];
+  if (j.walkStartMin > 0) out.push({ kind: 'walk', minutes: j.walkStartMin });
+  let prevArrival: string | null = null;
+  for (const l of j.legs) {
+    // Attente sur le quai entre deux tronçons (ou avant le premier train)
+    const wait = prevArrival ? minutesBetween(prevArrival, l.departure) : 0;
+    if (wait > 0) out.push({ kind: 'wait', minutes: wait });
+    const minutes = Math.max(1, minutesBetween(l.departure, l.arrival));
+    out.push(l.walk ? { kind: 'walk', minutes } : { kind: 'ride', minutes, leg: l });
+    prevArrival = l.arrival;
+  }
+  if (j.walkEndMin > 0) out.push({ kind: 'walk', minutes: j.walkEndMin });
+  return out;
+}
+
+/** « dans 4 min » jusqu'au départ (à pied compris), « maintenant », ou « à 08:30 » au-delà d'1 h. */
+export function leaveIn(j: Journey, now: number): string {
+  const min = Math.round((Date.parse(j.depart) - now) / 60_000);
+  if (min <= 0) return 'maintenant';
+  if (min <= 60) return `dans ${min} min`;
+  return `à ${new Date(j.depart).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** Tri « moins de marche » : marche croissante, puis arrivée. */
+export function byLeastWalk(js: Journey[]): Journey[] {
+  return [...js].sort(
+    (a, b) => a.walkMin - b.walkMin || Date.parse(a.arrive) - Date.parse(b.arrive),
+  );
+}

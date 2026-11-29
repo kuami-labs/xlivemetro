@@ -205,7 +205,11 @@ func TestJourneysEndpoint(t *testing.T) {
 	if code, keys := query("&by=arrive&at=" + unix(8, 8, 30)); code != 200 || len(keys) == 0 || keys[0] != "T1@20261208" {
 		t.Errorf("arriver avant : %d %v", code, keys)
 	}
-	for _, bad := range []string{"&by=plus-tard", "&at=" + unix(20, 8, 0), "&at=hier"} {
+	// La ligne de T1 exclue : plus aucun itinéraire (seul T1 relie ces arrêts)
+	if code, keys := query("&exclude=" + a.feed.Trips[0].RouteID); code != 200 || len(keys) != 0 {
+		t.Errorf("ligne exclue : %d %v", code, keys)
+	}
+	for _, bad := range []string{"&exclude=C01742", "&by=plus-tard", "&at=" + unix(20, 8, 0), "&at=hier"} {
 		if code, _ := query(bad); code != http.StatusBadRequest {
 			t.Errorf("%s : %d, attendu 400", bad, code)
 		}
