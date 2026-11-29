@@ -129,16 +129,16 @@ Sources vérifiées le 2026-11-27 : voir [ADR 0010](adr/0010-sources-idfm.md). Q
 
 ## Plan
 
-| Étape | Objectif              | Livrables                                                                                                               | État               |
-| ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| 0     | Fondations            | dev container, dépôt, CI (TS + Go), squelette, spike des sources                                                        | fait               |
-| 1     | Données               | import GTFS (PostGIS), flux synthétique, sources replay et PRIM                                                         | fait               |
-| 2     | Temps réel            | positions estimées, WebSocket binaire, carte MapLibre + deck.gl                                                         | fait               |
-| 3     | Produit               | fiches, perturbations, recherche, filtres, système de design, rames 3D                                                  | fait               |
-| 4     | Bonus                 | serveur MCP                                                                                                             | fait               |
-| 5     | Assistant de trajet   | F11 autour de moi ; moteur d'itinéraire (ADR 0018) ; F12, F13, F14 (alternatives, ADR 0019) ; F15, F16 ; F17 (ADR 0020) | fait (F18 reporté) |
-| 6     | Publication           | README et release v0.1.0 ; clé PRIM et ingestion réelle, hébergement (ADR), MCP sur npm, F18                            | en cours           |
-| 7     | Mobile d'abord (v0.2) | règles de design v0.2 ; F19 à F25 ; logique partagée (ADR 0023) ; release v0.2.0                                        | à faire            |
+| Étape | Objectif              | Livrables                                                                                                               | État                               |
+| ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| 0     | Fondations            | dev container, dépôt, CI (TS + Go), squelette, spike des sources                                                        | fait                               |
+| 1     | Données               | import GTFS (PostGIS), flux synthétique, sources replay et PRIM                                                         | fait                               |
+| 2     | Temps réel            | positions estimées, WebSocket binaire, carte MapLibre + deck.gl                                                         | fait                               |
+| 3     | Produit               | fiches, perturbations, recherche, filtres, système de design, rames 3D                                                  | fait                               |
+| 4     | Bonus                 | serveur MCP                                                                                                             | fait                               |
+| 5     | Assistant de trajet   | F11 autour de moi ; moteur d'itinéraire (ADR 0018) ; F12, F13, F14 (alternatives, ADR 0019) ; F15, F16 ; F17 (ADR 0020) | fait (F18 reporté)                 |
+| 6     | Publication           | README et release v0.1.0 ; clé PRIM et ingestion réelle, hébergement (ADR), MCP sur npm, F18                            | en cours                           |
+| 7     | Mobile d'abord (v0.2) | règles de design v0.2 ; F19 à F25 (ADR 0021 à 0028) ; logique partagée (ADR 0023) ; release v0.2.0                      | fait (F26 en attente d'une source) |
 
 Ordre proposé pour l'étape 5 : F11 (simple, utile tout de suite), puis F15 et F16 (réutilisent la fiche train), puis le moteur d'itinéraire et F12, F13, F14.
 
