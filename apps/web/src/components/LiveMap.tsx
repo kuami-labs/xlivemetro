@@ -42,6 +42,7 @@ import Legend from './Legend';
 import ModeFilter from './ModeFilter';
 import RepresentationPicker from './RepresentationPicker';
 import SearchBox from './SearchBox';
+import HomePanel from './HomePanel';
 import JourneyPanel from './JourneyPanel';
 import NearbyPanel, { type NearbyState } from './NearbyPanel';
 import StationPanel from './StationPanel';
@@ -945,6 +946,17 @@ export default function LiveMap() {
     syncUrl();
   };
 
+  // Accueil : position obtenue sur un geste (ou déjà autorisée), affichée, jamais envoyée
+  const stationPointsGetter = useCallback(() => stationPointsRef.current, []);
+  const showPosition = useCallback(
+    (p: { lat: number; lon: number; accuracy: number } | null) => {
+      positionRef.current = p;
+      syncUrl();
+      if (p) mapRef.current?.easeTo({ center: [p.lon, p.lat] });
+    },
+    [syncUrl],
+  );
+
   const statusText = referentialError
     ? 'Lignes et gares indisponibles : rechargez la page'
     : status.connected
@@ -998,7 +1010,7 @@ export default function LiveMap() {
         <div className="hidden md:block">
           <RepresentationPicker value={representation} onChange={changeRepresentation} />
         </div>
-        <div className="flex-1" />
+        <div className="hidden flex-1 sm:block" />
         <div className="hidden rounded-xl border border-border bg-overlay backdrop-blur sm:block">
           <IconButton
             label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
@@ -1036,6 +1048,16 @@ export default function LiveMap() {
         onNorth={() => mapRef.current?.easeTo({ bearing: 0 })}
       />
 
+      {!journeyOpen && !selection && !nearby && (
+        <HomePanel
+          favorites={favorites}
+          lines={linesByName}
+          stationPoints={stationPointsGetter}
+          onSearch={openJourney}
+          onStation={goToStation}
+          onPosition={showPosition}
+        />
+      )}
       {journeyOpen && !selection && (
         <JourneyPanel
           stationPoints={() => stationPointsRef.current}
