@@ -15,7 +15,7 @@ export default function Panel({
 }) {
   return (
     <aside
-      className="absolute inset-x-0 bottom-0 z-10 flex max-h-[60dvh] flex-col overflow-hidden rounded-t-[20px] border-t border-border bg-surface text-text shadow-2xl sm:inset-x-auto sm:top-[88px] sm:bottom-auto sm:left-5 sm:max-h-[calc(100dvh-10rem)] sm:w-[380px] sm:rounded-[14px] sm:border"
+      className="absolute inset-x-0 bottom-0 z-10 flex max-h-[60dvh] flex-col overflow-hidden rounded-t-[24px] border-t border-border bg-surface text-text shadow-2xl sm:inset-x-auto sm:top-[88px] sm:bottom-auto sm:left-5 sm:max-h-[calc(100dvh-10rem)] sm:w-[380px] sm:rounded-[18px] sm:border"
       aria-label="Détails"
     >
       <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
