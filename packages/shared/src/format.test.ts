@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { delayLabel, waitLabel } from './format';
+import { delayLabel, waitLabel } from './format.js';
 
 describe('format', () => {
   const now = Date.parse('2026-12-01T08:00:00Z');

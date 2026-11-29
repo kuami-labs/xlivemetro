@@ -1,6 +1,15 @@
 import { Controller, Get, Header, Param, Query } from '@nestjs/common';
-import { BadRequestException } from '@nestjs/common';
-import { gtfsId, optionalMode, searchQuery, stationPoints, tripKey } from '../common/validation.js';
+import {
+  gtfsId,
+  journeyMode,
+  journeyTime,
+  lineIds,
+  optionalMode,
+  searchQuery,
+  stationPoints,
+  tripKey,
+  withoutModes,
+} from '../common/validation.js';
 import { ReferentialService } from './referential.service.js';
 
 const CACHE_LONG = 'public, max-age=3600';
@@ -59,16 +68,28 @@ export class ReferentialController {
     return this.service.disruptions(line ? gtfsId(line) : undefined);
   }
 
-  /** Itinéraires : ?from=IDFM:71673~240&to=IDFM:71517[&at=<secondes Unix>] (F12, F13) */
+  /**
+   * Itinéraires : ?from=IDFM:71673~240&to=IDFM:71517[&at=<secondes Unix>][&by=arrive]
+   * (F12, F13, F20, F22) ; at de maintenant − 1 h à 8 jours ; by=arrive : arriver avant at ;
+   * without=tram : sans ce mode ; avoid=IDFM:… : lignes à éviter.
+   */
   @Get('journeys')
   @Header('Cache-Control', 'no-store')
-  journeys(@Query('from') from?: string, @Query('to') to?: string, @Query('at') at?: string) {
-    let when: number | undefined;
-    if (at !== undefined) {
-      when = Number(at);
-      if (!Number.isInteger(when)) throw new BadRequestException('paramètre at invalide');
-    }
-    return this.service.journeys(stationPoints(from), stationPoints(to), when);
+  journeys(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('at') at?: string,
+    @Query('by') by?: string,
+    @Query('without') without?: string,
+    @Query('avoid') avoid?: string,
+  ) {
+    return this.service.journeys(
+      stationPoints(from),
+      stationPoints(to),
+      journeyTime(at),
+      journeyMode(by),
+      { without: withoutModes(without), avoid: lineIds(avoid) },
+    );
   }
 
   @Get('trips/:id')

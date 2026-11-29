@@ -1,6 +1,6 @@
 # XLiveMetro
 
-**Le réseau ferré d'Île-de-France, vivant, en 3D et en temps réel.** Tous les métros, RER et trams se déplacent sur une carte 3D, avec leurs retards et les perturbations ; un assistant de trajet calcule des itinéraires et suit le train dans lequel vous êtes monté. Un serveur [MCP](https://modelcontextprotocol.io) permet aussi d'interroger le réseau depuis un assistant IA.
+**Le réseau ferré d'Île-de-France, vivant, en 3D et en temps réel.** Tous les métros, RER et trams se déplacent sur une carte 3D, avec leurs retards et les perturbations ; un assistant de trajet, pensé d'abord pour le téléphone, vous dit où aller, compare les itinéraires et vous guide étape par étape jusqu'à la descente. Installable comme une application (PWA). Un serveur [MCP](https://modelcontextprotocol.io) permet aussi d'interroger le réseau depuis un assistant IA.
 
 [![CI](https://github.com/kuami-labs/xlivemetro/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/kuami-labs/xlivemetro/actions/workflows/ci.yml)
 [![Licence : AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
@@ -18,14 +18,19 @@
 - Fiche d'une gare (prochains départs, attente, retard), fiche d'un train avec caméra qui le suit, perturbations officielles par ligne.
 - Recherche floue de gare, filtre par mode, gares favorites (dans le navigateur, sans compte), liens partageables.
 
-**L'assistant de trajet**
+**L'assistant de trajet (mobile d'abord)**
 
-- **Autour de moi** : gares à moins de 1,5 km et leurs départs, calculés dans le navigateur.
-- **Itinéraires** métro / RER / tram depuis une gare ou depuis votre position, vers une gare ou une **adresse** : jusqu'à 5 options avec des alternatives par d'autres lignes, des labels (le plus rapide, moins de correspondances, moins de marche, le moins cher, le plus long), la marche et un **prix estimé**. Moteur RAPTOR en Go, retards connus pris en compte, réponse en quelques dizaines de millisecondes.
+- **Accueil « Où allez-vous ? »** : la carte en fond, une feuille du bas à trois hauteurs avec la recherche, l'heure de départ, Maison et Travail, l'état du réseau et la gare la plus proche avec ses départs.
+- **Lieux enregistrés** : Maison, Travail et adresses favorites, gardés dans le navigateur, avec la durée du trajet.
+- **Itinéraires** métro / RER / tram depuis une gare ou votre position, vers une gare ou une **adresse**, **maintenant, à une heure donnée ou pour arriver avant une heure**, jusqu'à 8 jours à l'avance : jusqu'à 5 options avec des alternatives par d'autres lignes, des labels, une **frise** proportionnelle, les **prochains départs** de chaque option, la marche et un **prix estimé** ; filtres moins de marche, sans tram, éviter une ligne. Moteur RAPTOR en Go, retards connus pris en compte.
 - **Sur la carte**, seul l'itinéraire choisi reste affiché : son tracé, ses gares et les trains de ses lignes.
-- **Je prends ce train** : suivi du trajet, heure d'arrivée mise à jour, rappel avant la gare de descente.
+- **Guidage pas à pas « En route »** : étape en cours, compte à rebours, arrêts restants du train suivi en direct, puis une **alerte de descente** en grand (et une notification si vous l'autorisez).
+- **État du réseau** : lignes perturbées avec le message officiel, et les autres.
+- **Application installable** : ouverture sans réseau, lignes et gares disponibles hors ligne.
 
-![Un itinéraire Gare de Lyon → Montparnasse : options avec labels et prix, seul le trajet choisi sur la carte](docs/images/itineraire.jpg)
+![Itinéraires Nation → La Défense : labels, frise proportionnelle, prochains départs et prix ; seul le trajet choisi sur la carte](docs/images/itineraires-v02.jpg)
+
+<img src="docs/images/guidage-mobile.png" width="300" alt="Guidage pas à pas sur téléphone : étape en cours, compte à rebours, étape suivante">
 
 **Le serveur MCP** (bonus) : « Mon RER B est-il à l'heure ? », « Prochains départs à Châtelet ? ». Cinq outils en lecture seule, avec un lien vers la carte : voir [apps/mcp](apps/mcp/README.md).
 
@@ -33,7 +38,8 @@
 
 - **Votre position ne quitte jamais le navigateur.** Les gares proches sont calculées sur l'appareil ; seuls des identifiants de gares et des temps de marche sont envoyés au serveur. Elle n'est jamais mise dans l'URL.
 - Une **adresse** tapée comme destination est relayée par notre API au service d'adresses de l'État (IGN), qui ne voit pas votre adresse IP ; elle n'est ni conservée ni journalisée ([ADR 0020](docs/adr/0020-geocodage-adresse.md)).
-- Aucun compte, aucun traceur : les favoris restent dans votre navigateur.
+- Aucun compte, aucun traceur : favoris, lieux enregistrés (Maison, Travail) et guidage en cours restent dans votre navigateur.
+- Hors ligne, rien de temps réel ni de personnel n'est mis en cache ([ADR 0022](docs/adr/0022-pwa.md)).
 
 ## Démarrer
 
@@ -95,7 +101,9 @@ Serveur MCP (stdio) ──► API publique
 - **Positions estimées** : horaires et retards temps réel, interpolés le long du tracé. L'interface le dit partout.
 - **Métro, RER et tram seulement** : sans bus ni Transilien, certains itinéraires de banlieue sont absents ; l'application le dit au lieu d'inventer un trajet.
 - **Prix estimés** en tickets à l'unité plein tarif (tarifs IDFM 2026) ; forfaits Navigo non pris en compte.
-- **Version 0.1** : pas encore d'instance publique ni de paquet npm pour le MCP ; l'ingestion PRIM réelle attend une clé ([suivi](https://github.com/kuami-labs/xlivemetro/issues)).
+- **Version 0.2** : pas encore d'instance publique ni de paquet npm pour le MCP ; l'ingestion PRIM réelle attend une clé ([suivi](https://github.com/kuami-labs/xlivemetro/issues)).
+- **Hors ligne** : l'interface, les lignes et les gares s'ouvrent sans réseau ; le fond de carte, les positions et les départs demandent une connexion. Pas de rappel application fermée (pas de notifications push).
+- **Guidage** : l'étape en cours se déduit de l'heure et du train suivi (pas de position en souterrain) ; des boutons permettent de la corriger. Le conseil de voiture attend une source de données.
 
 ## Documentation
 

@@ -27,6 +27,9 @@ services:
   db:
     # PostgreSQL 19 + PostGIS, construit sur l'image officielle (multi-architecture) : db/Dockerfile
     build: ./db
+    # Mémoire partagée : 64 Mo par défaut dans Docker, trop peu pour les requêtes parallèles
+    # sur le réseau complet (« could not resize shared memory segment »)
+    shm_size: 256mb
     environment:
       POSTGRES_USER: xlivemetro
       POSTGRES_PASSWORD: xlivemetro

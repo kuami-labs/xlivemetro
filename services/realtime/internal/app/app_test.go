@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -176,5 +177,41 @@ func TestJourneysEndpoint(t *testing.T) {
 	// T1 n'atteint IDFM:3 qu'à 25:04 ; la correspondance à pied IDFM:2 → IDFM:3 (3 min) gagne
 	if len(js) != 1 || len(js[0].Legs) != 2 || js[0].Legs[0].TripKey != "T1@20261208" || js[0].Legs[1].TripKey != "" {
 		t.Fatalf("itinéraires : %+v", js)
+	}
+
+	query := func(q string) (int, []string) {
+		rec := httptest.NewRecorder()
+		a.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/journeys?from=IDFM:1~60&to=IDFM:3"+q, nil))
+		var js []struct {
+			Legs []struct {
+				TripKey string `json:"trip_id"`
+			}
+		}
+		_ = json.NewDecoder(rec.Body).Decode(&js)
+		var keys []string
+		for _, j := range js {
+			keys = append(keys, j.Legs[0].TripKey)
+		}
+		return rec.Code, keys
+	}
+	unix := func(d, h, m int) string {
+		return strconv.FormatInt(time.Date(2026, 12, d, h, m, 0, 0, ref.Paris).Unix(), 10)
+	}
+	// Lendemain : réseau du 9 construit à la demande, horaires théoriques (ADR 0026)
+	if code, keys := query("&at=" + unix(9, 7, 55)); code != 200 || len(keys) == 0 || keys[0] != "T1@20261209" {
+		t.Errorf("lendemain : %d %v", code, keys)
+	}
+	// Arriver avant 8:30 le 8 : T1 de 8:00
+	if code, keys := query("&by=arrive&at=" + unix(8, 8, 30)); code != 200 || len(keys) == 0 || keys[0] != "T1@20261208" {
+		t.Errorf("arriver avant : %d %v", code, keys)
+	}
+	// La ligne de T1 exclue : plus aucun itinéraire (seul T1 relie ces arrêts)
+	if code, keys := query("&exclude=" + a.feed.Trips[0].RouteID); code != 200 || len(keys) != 0 {
+		t.Errorf("ligne exclue : %d %v", code, keys)
+	}
+	for _, bad := range []string{"&exclude=C01742", "&by=plus-tard", "&at=" + unix(20, 8, 0), "&at=hier"} {
+		if code, _ := query(bad); code != http.StatusBadRequest {
+			t.Errorf("%s : %d, attendu 400", bad, code)
+		}
 	}
 }

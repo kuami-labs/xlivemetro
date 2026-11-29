@@ -11,10 +11,15 @@ export default function AddressPicker({
   label,
   value,
   onChange,
+  saved = false,
+  onToggleSave,
 }: {
   label: string;
   value: Place | null;
   onChange: (p: Place | null) => void;
+  /** Adresse favorite (F21) : étoile à côté de l'adresse choisie */
+  saved?: boolean;
+  onToggleSave?: () => void;
 }) {
   const id = useId();
   const [q, setQ] = useState('');
@@ -56,6 +61,25 @@ export default function AddressPicker({
       {value ? (
         <div className="flex min-h-11 items-center justify-between gap-2 rounded-[10px] border border-border bg-surface-2 px-3 py-2">
           <span className="text-[15px] leading-snug font-semibold">{value.label}</span>
+          {onToggleSave && (
+            <button
+              type="button"
+              onClick={onToggleSave}
+              aria-pressed={saved}
+              aria-label={saved ? 'Retirer des lieux enregistrés' : 'Enregistrer ce lieu'}
+              className="flex size-11 shrink-0 items-center justify-center text-accent"
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3 5.4 16.8l.9-5.2L2.5 8l5.2-.7z"
+                  fill={saved ? 'currentColor' : 'none'}
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

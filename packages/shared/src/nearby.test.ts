@@ -5,7 +5,7 @@ import {
   nearbyStations,
   walkMinutes,
   type StationPoint,
-} from './nearby';
+} from './nearby.js';
 
 // Près de Châtelet - Les Halles
 const ME = { lat: 48.8619, lon: 2.3468 };

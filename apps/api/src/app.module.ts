@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { NoStoreErrorsFilter } from './common/no-store-errors.filter.js';
 import { PrismaService } from './db/prisma.service.js';
 import { GeocodeClient } from './geocode/geocode.client.js';
 import { GeocodeController } from './geocode/geocode.controller.js';
@@ -25,6 +26,7 @@ import { ReferentialService } from './referential/referential.service.js';
     ReferentialRepository,
     ReferentialService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_FILTER, useClass: NoStoreErrorsFilter },
   ],
 })
 export class AppModule {}

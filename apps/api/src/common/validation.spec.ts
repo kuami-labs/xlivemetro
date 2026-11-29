@@ -2,10 +2,14 @@ import { BadRequestException } from '@nestjs/common';
 import {
   addressQuery,
   gtfsId,
+  journeyMode,
+  journeyTime,
+  lineIds,
   optionalMode,
   searchQuery,
   stationPoints,
   tripKey,
+  withoutModes,
 } from './validation.js';
 
 describe('validation', () => {
@@ -57,5 +61,32 @@ describe('validation', () => {
     for (const bad of [undefined, 'ab', 'x'.repeat(121), 'rue\u0000x', ['rue de Rivoli']]) {
       expect(() => addressQuery(bad)).toThrow(BadRequestException);
     }
+  });
+
+  it('valide l’heure et le sens d’un itinéraire', () => {
+    const now = Date.UTC(2026, 11, 8, 7, 0);
+    const sec = now / 1000;
+    expect(journeyTime(undefined, now)).toBeUndefined();
+    expect(journeyTime(String(sec + 3600), now)).toBe(sec + 3600);
+    for (const bad of ['demain', String(sec - 7200), String(sec + 9 * 86400), '1.5']) {
+      expect(() => journeyTime(bad, now)).toThrow(BadRequestException);
+    }
+    expect(journeyMode(undefined)).toBe('depart');
+    expect(journeyMode('arrive')).toBe('arrive');
+    expect(() => journeyMode('plus-tard')).toThrow(BadRequestException);
+  });
+
+  it('valide les filtres d’itinéraire', () => {
+    expect(withoutModes('tram')).toEqual(['tram']);
+    expect(withoutModes('tram,tram')).toEqual(['tram']);
+    expect(withoutModes(undefined)).toEqual([]);
+    for (const bad of ['bus', 'metro,rer,tram']) {
+      expect(() => withoutModes(bad)).toThrow(BadRequestException);
+    }
+    expect(lineIds('IDFM:C01742')).toEqual(['IDFM:C01742']);
+    expect(() => lineIds('C01742')).toThrow(BadRequestException);
+    expect(() => lineIds(Array.from({ length: 11 }, (_, i) => `IDFM:L${i}`).join(','))).toThrow(
+      BadRequestException,
+    );
   });
 });

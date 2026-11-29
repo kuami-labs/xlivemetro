@@ -11,9 +11,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Journey, type Line, type Mode, type Place } from '@/lib/api';
 import { hexToRgba, type RGBA } from '@/lib/colors';
 import { ATTRIBUTION, API_URL, INITIAL_VIEW, REALTIME_URL } from '@/lib/config';
+import { useOnline } from '@/lib/online';
+import { retry } from '@/lib/retry';
 import { loadFavorites, type Favorite } from '@/lib/favorites';
-import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
-import { journeyBounds } from '@/lib/journeyFormat';
+import {
+  loadPlaces,
+  setSlot,
+  toggleSaved,
+  type PlaceSlot,
+  type PlaceTarget,
+  type Places,
+} from '@/lib/places';
+import { geolocationMessage, nearbyStations, type StationPoint } from '@xlivemetro/shared';
+import { journeyBounds } from '@xlivemetro/shared';
+import { loadGuidance, saveGuidance, type SavedGuidance } from '@/lib/guidance';
 import { loadTrip, saveTrip } from '@/lib/trip';
 import { MAP_THEMES } from '@/lib/mapTheme';
 import type { WorkerIn, WorkerOut } from '@/lib/realtime.worker';
@@ -41,7 +52,11 @@ import Legend from './Legend';
 import ModeFilter from './ModeFilter';
 import RepresentationPicker from './RepresentationPicker';
 import SearchBox from './SearchBox';
+import GuidancePanel from './GuidancePanel';
+import HomePanel from './HomePanel';
+import NetworkPanel from './NetworkPanel';
 import JourneyPanel from './JourneyPanel';
+import PlaceEditor from './PlaceEditor';
 import NearbyPanel, { type NearbyState } from './NearbyPanel';
 import StationPanel from './StationPanel';
 import TripPanel from './TripPanel';
@@ -108,6 +123,12 @@ function initialSelection(params: URLSearchParams): Selection {
   return null;
 }
 
+/** Lignes d'un itinéraire (le reste du réseau est masqué), null sans itinéraire. */
+function routeLines(j: Journey | null): Set<string> | null {
+  const ids = j?.legs.flatMap((l) => (!l.walk && l.line ? [l.line.id] : [])) ?? [];
+  return ids.length > 0 ? new Set(ids) : null;
+}
+
 interface RouteStop {
   at: [number, number];
   color: RGBA;
@@ -153,11 +174,12 @@ export default function LiveMap() {
   const followOffRef = useRef(false);
   const stationPointsRef = useRef<StationPoint[]>([]);
   // Itinéraire affiché sur la carte (F14)
-  const routeRef = useRef<Journey | null>(null);
+  // Guidage en cours après un rechargement : son itinéraire reste tracé
+  const routeRef = useRef<Journey | null>(loadGuidance()?.journey ?? null);
   // Adresse d'arrivée (F17) : marche finale et repère tracés sur la carte
   const destinationRef = useRef<Place | null>(null);
   // Lignes de l'itinéraire choisi : le reste du réseau est estompé (null = réseau normal)
-  const focusRef = useRef<Set<string> | null>(null);
+  const focusRef = useRef<Set<string> | null>(routeLines(routeRef.current));
   const refocusRef = useRef<() => void>(() => {});
 
   // Composant rendu seulement dans le navigateur (ssr: false) : URL et localStorage lisibles
@@ -181,6 +203,14 @@ export default function LiveMap() {
   const [zoom, setZoom] = useState(INITIAL_VIEW.zoom);
   const [nearby, setNearby] = useState<NearbyState | null>(null);
   const [journeyOpen, setJourneyOpen] = useState(false);
+  const [guidance, setGuidance] = useState<SavedGuidance | null>(() => loadGuidance());
+  // Destination d'un lieu enregistré et clé de remontage du panneau d'itinéraire (F21)
+  const [journeyTo, setJourneyTo] = useState<{ target?: PlaceTarget; key: number }>({ key: 0 });
+  const [places, setPlaces] = useState<Places>(() => loadPlaces());
+  const [editingSlot, setEditingSlot] = useState<PlaceSlot | null>(null);
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const online = useOnline();
+  const [referentialError, setReferentialError] = useState(false);
   const [linesByName, setLinesByName] = useState<Map<string, Line>>(new Map());
 
   const select = useCallback((s: Selection) => {
@@ -256,6 +286,7 @@ export default function LiveMap() {
     let outline = new Uint8Array(0);
     let widths = new Float32Array(0);
     let raf = 0;
+    let disposed = false;
     let lastFollow = 0;
     // isStyleLoaded() reste faux juste après nos propres ajouts : drapeau posé à « style.load »
     let styleReady = false;
@@ -384,33 +415,45 @@ export default function LiveMap() {
       recolor();
     };
 
-    void Promise.all([
-      api.lines(),
-      fetch(`${API_URL}/lines.geojson`).then(
-        (r) => r.json() as Promise<{ features: LineFeature[] }>,
-      ),
-      fetch(`${API_URL}/stations.geojson`).then(
-        (r) => r.json() as Promise<{ features: StationFeature[] }>,
-      ),
-    ]).then(([lines, lg, sg]) => {
-      linesRef.current = lines;
-      setLinesByName(new Map(lines.map((l) => [l.shortName, l])));
-      stationPointsRef.current = sg.features.map((f) => ({
-        id: f.properties.id,
-        name: f.properties.name,
-        lon: f.geometry.coordinates[0],
-        lat: f.geometry.coordinates[1],
-        lines: f.properties.lines,
-      }));
-      lineColors = new Map(lines.map((l) => [l.id, hexToRgba(l.color)]));
-      lineModes = new Map(lines.map((l) => [l.id, l.mode]));
-      linesGeo = lg;
-      stations = sg.features;
-      addLines();
-      rebuild();
-      recolor();
-      subscribe();
-    });
+    // Référentiel de la carte, réessayé si l'API répond en erreur
+    const json = async <T,>(path: string): Promise<T> => {
+      const r = await fetch(API_URL + path);
+      if (!r.ok) throw new Error(`${r.status} ${path}`);
+      return (await r.json()) as T;
+    };
+    void retry(
+      () =>
+        Promise.all([
+          api.lines(),
+          json<{ features: LineFeature[] }>('/lines.geojson'),
+          json<{ features: StationFeature[] }>('/stations.geojson'),
+        ]),
+      { isCancelled: () => disposed },
+    ).then(
+      ([lines, lg, sg]) => {
+        if (disposed) return;
+        linesRef.current = lines;
+        setLinesByName(new Map(lines.map((l) => [l.shortName, l])));
+        stationPointsRef.current = sg.features.map((f) => ({
+          id: f.properties.id,
+          name: f.properties.name,
+          lon: f.geometry.coordinates[0],
+          lat: f.geometry.coordinates[1],
+          lines: f.properties.lines,
+        }));
+        lineColors = new Map(lines.map((l) => [l.id, hexToRgba(l.color)]));
+        lineModes = new Map(lines.map((l) => [l.id, l.mode]));
+        linesGeo = lg;
+        stations = sg.features;
+        addLines();
+        rebuild();
+        recolor();
+        subscribe();
+      },
+      () => {
+        if (!disposed) setReferentialError(true);
+      },
+    );
 
     // Couleurs et épaisseurs par train : recalculées seulement quand un message arrive
     function recolor() {
@@ -759,6 +802,7 @@ export default function LiveMap() {
     map.once('load', subscribe);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
       worker.terminate();
       map.remove();
@@ -873,8 +917,7 @@ export default function LiveMap() {
   function setRoute(j: Journey | null) {
     routeRef.current = j;
     if (!j) destinationRef.current = null;
-    const ids = j?.legs.flatMap((l) => (!l.walk && l.line ? [l.line.id] : [])) ?? [];
-    focusRef.current = ids.length > 0 ? new Set(ids) : null;
+    focusRef.current = routeLines(j);
     refocusRef.current();
   }
 
@@ -890,8 +933,23 @@ export default function LiveMap() {
     if (journeyOpen) return closeJourney();
     setNearby(null);
     select(null);
+    setJourneyTo((j) => ({ key: j.key + 1 }));
     setJourneyOpen(true);
     syncUrl();
+  };
+
+  // Lieu enregistré : itinéraire depuis ma position, calculé tout de suite (F21)
+  const journeyToPlace = (target: PlaceTarget) => {
+    setNearby(null);
+    select(null);
+    setJourneyTo((j) => ({ target, key: j.key + 1 }));
+    setJourneyOpen(true);
+    syncUrl();
+  };
+
+  const saveSlot = (slot: PlaceSlot, target: PlaceTarget | null) => {
+    setPlaces(setSlot(slot, target));
+    setEditingSlot(null);
   };
 
   const previewJourney = (j: Journey | null, destination: Place | null) => {
@@ -919,9 +977,26 @@ export default function LiveMap() {
     }
   };
 
-  const boardFromJourney = (tripId: string, destinationId: string | null) => {
+  // Guidage pas à pas (F23) : l'itinéraire choisi reste tracé, le panneau d'itinéraire se ferme
+  const startGuidance = (journey: Journey, destination: string) => {
+    const g = { journey, destination };
+    saveGuidance(g);
+    setGuidance(g);
     setJourneyOpen(false);
-    board(tripId, destinationId);
+    select(null);
+    syncUrl();
+    // Geste du visiteur : moment légitime pour demander l'autorisation des rappels
+    if ('Notification' in window && Notification.permission === 'default') {
+      void Notification.requestPermission();
+    }
+  };
+
+  const endGuidance = () => {
+    saveGuidance(null);
+    setGuidance(null);
+    setRoute(null);
+    positionRef.current = null;
+    syncUrl();
   };
 
   const close = () => {
@@ -929,14 +1004,37 @@ export default function LiveMap() {
     syncUrl();
   };
 
-  const statusText = status.connected
-    ? `${status.vehicles} trains${status.dataAgeS !== null ? ` · données il y a ${status.dataAgeS} s` : ''} · positions estimées`
-    : 'Connexion au temps réel…';
+  // Accueil : position obtenue sur un geste (ou déjà autorisée), affichée, jamais envoyée
+  const stationPointsGetter = useCallback(() => stationPointsRef.current, []);
+  const showPosition = useCallback(
+    (p: { lat: number; lon: number; accuracy: number } | null) => {
+      positionRef.current = p;
+      syncUrl();
+      if (p) mapRef.current?.easeTo({ center: [p.lon, p.lat] });
+    },
+    [syncUrl],
+  );
+
+  const statusText = !online
+    ? 'Hors ligne : positions et départs indisponibles'
+    : referentialError
+      ? 'Lignes et gares indisponibles : rechargez la page'
+      : status.connected
+        ? `${status.vehicles} trains${status.dataAgeS !== null ? ` · données il y a ${status.dataAgeS} s` : ''} · positions estimées`
+        : 'Connexion au temps réel…';
 
   return (
     <div className="relative h-dvh w-full bg-bg">
       {/* h-full plutôt que absolute : le CSS de MapLibre impose position: relative */}
       <div ref={container} className="h-full w-full" aria-label="Carte du réseau" />
+      {!online && (
+        <p
+          role="status"
+          className="absolute inset-x-3 top-[72px] z-20 rounded-[14px] bg-warm-soft px-4 py-2.5 text-[15px] font-bold text-warm-text backdrop-blur sm:hidden"
+        >
+          Hors ligne : positions et départs indisponibles
+        </p>
+      )}
 
       <div className="absolute inset-x-3 top-3 z-20 flex flex-wrap items-start gap-2 sm:inset-x-5 sm:top-5 sm:gap-3">
         <SearchBox favorites={favorites} onSelect={goToStation} />
@@ -980,7 +1078,7 @@ export default function LiveMap() {
         <div className="hidden md:block">
           <RepresentationPicker value={representation} onChange={changeRepresentation} />
         </div>
-        <div className="flex-1" />
+        <div className="hidden flex-1 sm:block" />
         <div className="hidden rounded-xl border border-border bg-overlay backdrop-blur sm:block">
           <IconButton
             label={theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre'}
@@ -1018,11 +1116,43 @@ export default function LiveMap() {
         onNorth={() => mapRef.current?.easeTo({ bearing: 0 })}
       />
 
+      {guidance && !journeyOpen && !selection && (
+        <GuidancePanel guidance={guidance} onEnd={endGuidance} />
+      )}
+      {networkOpen && !guidance && !journeyOpen && !selection && (
+        <NetworkPanel lines={[...linesByName.values()]} onClose={() => setNetworkOpen(false)} />
+      )}
+      {!networkOpen && !guidance && !journeyOpen && !selection && !nearby && !editingSlot && (
+        <HomePanel
+          favorites={favorites}
+          places={places}
+          onPlace={journeyToPlace}
+          onEditSlot={setEditingSlot}
+          lines={linesByName}
+          stationPoints={stationPointsGetter}
+          onSearch={openJourney}
+          onNetwork={() => setNetworkOpen(true)}
+          onStation={goToStation}
+          onPosition={showPosition}
+        />
+      )}
+      {editingSlot && !journeyOpen && !selection && (
+        <PlaceEditor
+          slot={editingSlot}
+          current={places[editingSlot]}
+          onSave={(t) => saveSlot(editingSlot, t)}
+          onClose={() => setEditingSlot(null)}
+        />
+      )}
       {journeyOpen && !selection && (
         <JourneyPanel
+          key={journeyTo.key}
+          initialTo={journeyTo.target}
+          places={places}
+          onToggleSaved={(t) => setPlaces(toggleSaved(t))}
           stationPoints={() => stationPointsRef.current}
           onPreview={previewJourney}
-          onBoard={boardFromJourney}
+          onStart={startGuidance}
           onPosition={(p) => {
             positionRef.current = p;
             syncUrl();

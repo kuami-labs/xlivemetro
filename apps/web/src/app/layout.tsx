@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
+import ServiceWorker from '@/components/ServiceWorker';
 import './globals.css';
 
 const inter = Inter({ variable: '--font-inter', subsets: ['latin'] });
 const jetbrains = JetBrains_Mono({ variable: '--font-jetbrains', subsets: ['latin'] });
 
 export const metadata: Metadata = {
+  applicationName: 'XLiveMetro',
+  appleWebApp: { capable: true, title: 'XLiveMetro', statusBarStyle: 'black-translucent' },
   title: 'XLiveMetro – le réseau ferré d’Île-de-France en temps réel',
   description:
     'Métros, RER et trams d’Île-de-France en mouvement sur une carte 3D, avec les retards (positions estimées à partir des données ouvertes d’IDFM).',
@@ -13,8 +16,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0b0f14' },
-    { media: '(prefers-color-scheme: light)', color: '#f4f6f9' },
+    { media: '(prefers-color-scheme: dark)', color: '#10141b' },
+    { media: '(prefers-color-scheme: light)', color: '#f7f4ef' },
   ],
 };
 
@@ -32,7 +35,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <ServiceWorker />
+      </body>
     </html>
   );
 }

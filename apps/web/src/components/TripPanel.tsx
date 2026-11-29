@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api, type TripDetail } from '@/lib/api';
-import { delayLabel, timeLabel } from '@/lib/format';
+import { delayLabel, timeLabel } from '@xlivemetro/shared';
 import { reminderText, saveTrip, tripPhase } from '@/lib/trip';
 import LineBadge from './LineBadge';
 import Panel from './Panel';

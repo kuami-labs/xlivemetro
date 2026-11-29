@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { Journey, JourneyLeg } from './api';
+import type { Journey, JourneyLeg } from './types.js';
 import {
+  byLeastWalk,
+  journeySegments,
+  leaveIn,
   extraMinutes,
   fareLabel,
   firstRide,
   journeyBounds,
   journeySummary,
   journeyTags,
-} from './journeyFormat';
+} from './journeyFormat.js';
 
 const leg = (
   walk: boolean,
@@ -35,6 +38,7 @@ const j = (legs: JourneyLeg[], transfers: number): Journey => ({
   walkEndMin: 0,
   walkMin: 4,
   fare: { amount: 2.55, currency: 'EUR', tickets: ['Métro-Train-RER'] },
+  next: [],
   transfers,
   legs,
 });
@@ -101,5 +105,41 @@ describe('journeyFormat', () => {
     expect(extraMinutes(js[2], js)).toBe('+20 min');
     expect(extraMinutes(js[0], js)).toBe('');
     expect(fareLabel(2.55)).toMatch(/^2,55\s€$/);
+  });
+
+  it('découpe la frise : marche, attente, trains', () => {
+    const ride = (dep: string, arr: string): JourneyLeg => ({
+      ...leg(false, [], 'T@1'),
+      departure: `2026-12-01T08:${dep}:00Z`,
+      arrival: `2026-12-01T08:${arr}:00Z`,
+    });
+    const walk = {
+      ...leg(true, []),
+      departure: '2026-12-01T08:12:00Z',
+      arrival: '2026-12-01T08:15:00Z',
+    };
+    const segs = journeySegments({
+      ...j([ride('04', '12'), walk, ride('18', '25')], 1),
+      walkStartMin: 4,
+      walkEndMin: 3,
+    });
+    expect(segs.map((s) => `${s.kind}:${s.minutes}`)).toEqual([
+      'walk:4',
+      'ride:8',
+      'walk:3',
+      'wait:3',
+      'ride:7',
+      'walk:3',
+    ]);
+  });
+
+  it('compte le temps avant le départ et trie par marche', () => {
+    const now = Date.parse('2026-12-01T07:56:00Z');
+    expect(leaveIn(j([], 0), now)).toBe('dans 4 min');
+    expect(leaveIn(j([], 0), now + 600_000)).toBe('maintenant');
+    expect(leaveIn(j([], 0), now - 2 * 3_600_000)).toMatch(/^à \d{2}:\d{2}$/);
+    const a = { ...j([], 0), walkMin: 9 };
+    const b = { ...j([], 0), walkMin: 2 };
+    expect(byLeastWalk([a, b])[0].walkMin).toBe(2);
   });
 });

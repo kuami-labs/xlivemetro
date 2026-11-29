@@ -33,8 +33,49 @@ export function addressQuery(value: unknown): string {
   return q;
 }
 
+/** Heure d'un itinéraire (F20) : secondes Unix, de maintenant − 1 h à 8 jours (ADR 0026). */
+export function journeyTime(value: unknown, now = Date.now()): number | undefined {
+  if (value === undefined || value === '') return undefined;
+  const sec = Number(value);
+  const nowSec = Math.floor(now / 1000);
+  if (!Number.isInteger(sec) || sec < nowSec - 3600 || sec > nowSec + 8 * 24 * 3600) {
+    throw new BadRequestException('paramètre at invalide');
+  }
+  return sec;
+}
+
+/** Sens de l'heure : partir à (défaut) ou arriver avant. */
+export function journeyMode(value: unknown): 'depart' | 'arrive' {
+  if (value === undefined || value === '' || value === 'depart') return 'depart';
+  if (value === 'arrive') return 'arrive';
+  throw new BadRequestException('paramètre by invalide');
+}
+
 export const MODES = ['metro', 'rer', 'tram'] as const;
 export type Mode = (typeof MODES)[number];
+
+/** Modes exclus d'un itinéraire : « tram » ou « tram,rer » (F22). */
+export function withoutModes(value: unknown): Mode[] {
+  if (value === undefined || value === '') return [];
+  if (typeof value !== 'string') throw new BadRequestException('paramètre without invalide');
+  const modes = [...new Set(value.split(','))];
+  if (
+    modes.some((m) => !(MODES as readonly string[]).includes(m)) ||
+    modes.length === MODES.length
+  ) {
+    throw new BadRequestException('paramètre without invalide');
+  }
+  return modes as Mode[];
+}
+
+/** Lignes à éviter : identifiants IDFM, 10 au plus (F22). */
+export function lineIds(value: unknown): string[] {
+  if (value === undefined || value === '') return [];
+  if (typeof value !== 'string') throw new BadRequestException('paramètre avoid invalide');
+  const ids = [...new Set(value.split(','))];
+  if (ids.length > 10) throw new BadRequestException('paramètre avoid invalide');
+  return ids.map(gtfsId);
+}
 
 export function optionalMode(value: unknown): Mode | undefined {
   if (value === undefined || value === '') return undefined;

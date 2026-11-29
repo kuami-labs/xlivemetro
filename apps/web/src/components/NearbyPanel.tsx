@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { api, type Departure, type Line } from '@/lib/api';
-import { delayLabel, waitLabel } from '@/lib/format';
-import type { NearbyStation } from '@/lib/nearby';
+import { delayLabel, waitLabel } from '@xlivemetro/shared';
+import type { NearbyStation } from '@xlivemetro/shared';
 import LineBadge from './LineBadge';
 import Panel from './Panel';
 
