@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Journey, type Line, type Mode, type Place } from '@/lib/api';
 import { hexToRgba, type RGBA } from '@/lib/colors';
 import { ATTRIBUTION, API_URL, INITIAL_VIEW, REALTIME_URL } from '@/lib/config';
+import { useOnline } from '@/lib/online';
 import { retry } from '@/lib/retry';
 import { loadFavorites, type Favorite } from '@/lib/favorites';
 import {
@@ -208,6 +209,7 @@ export default function LiveMap() {
   const [places, setPlaces] = useState<Places>(() => loadPlaces());
   const [editingSlot, setEditingSlot] = useState<PlaceSlot | null>(null);
   const [networkOpen, setNetworkOpen] = useState(false);
+  const online = useOnline();
   const [referentialError, setReferentialError] = useState(false);
   const [linesByName, setLinesByName] = useState<Map<string, Line>>(new Map());
 
@@ -1013,16 +1015,26 @@ export default function LiveMap() {
     [syncUrl],
   );
 
-  const statusText = referentialError
-    ? 'Lignes et gares indisponibles : rechargez la page'
-    : status.connected
-      ? `${status.vehicles} trains${status.dataAgeS !== null ? ` · données il y a ${status.dataAgeS} s` : ''} · positions estimées`
-      : 'Connexion au temps réel…';
+  const statusText = !online
+    ? 'Hors ligne : positions et départs indisponibles'
+    : referentialError
+      ? 'Lignes et gares indisponibles : rechargez la page'
+      : status.connected
+        ? `${status.vehicles} trains${status.dataAgeS !== null ? ` · données il y a ${status.dataAgeS} s` : ''} · positions estimées`
+        : 'Connexion au temps réel…';
 
   return (
     <div className="relative h-dvh w-full bg-bg">
       {/* h-full plutôt que absolute : le CSS de MapLibre impose position: relative */}
       <div ref={container} className="h-full w-full" aria-label="Carte du réseau" />
+      {!online && (
+        <p
+          role="status"
+          className="absolute inset-x-3 top-[72px] z-20 rounded-[14px] bg-warm-soft px-4 py-2.5 text-[15px] font-bold text-warm-text backdrop-blur sm:hidden"
+        >
+          Hors ligne : positions et départs indisponibles
+        </p>
+      )}
 
       <div className="absolute inset-x-3 top-3 z-20 flex flex-wrap items-start gap-2 sm:inset-x-5 sm:top-5 sm:gap-3">
         <SearchBox favorites={favorites} onSelect={goToStation} />
