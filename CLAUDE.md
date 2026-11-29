@@ -41,18 +41,18 @@ Les commandes `sudo` et toute saisie de mot de passe, code 2FA ou jeton : propos
 
 ## Documents de référence (à lire selon la tâche)
 
-| Sujet                                          | Fichier                    |
-| ---------------------------------------------- | -------------------------- |
-| Produit, fonctionnalités, plan                 | `docs/01-PRD.md`           |
-| Stack et structure du monorepo                 | `docs/02-STACK.md`         |
-| Backend : service Go, API NestJS, MCP          | `docs/03-BACKEND.md`       |
-| Frontend : carte, couches, performances        | `docs/04-FRONTEND.md`      |
-| Système de design (à créer)                    | `DESIGN.md`                |
-| Base de données : référentiel GTFS, PostGIS    | `docs/05-DATABASE.md`      |
-| Dev container, compose, .env                   | `docs/06-ENVIRONNEMENT.md` |
-| Branches, qualité, CI, revue                   | `docs/07-COLLABORATION.md` |
-| Sécurité, injection de prompts                 | `docs/08-SECURITE.md`      |
-| Décisions d'architecture                       | `docs/adr/`                |
+| Sujet                                       | Fichier                    |
+| ------------------------------------------- | -------------------------- |
+| Produit, fonctionnalités, plan              | `docs/01-PRD.md`           |
+| Stack et structure du monorepo              | `docs/02-STACK.md`         |
+| Backend : service Go, API NestJS, MCP       | `docs/03-BACKEND.md`       |
+| Frontend : carte, couches, performances     | `docs/04-FRONTEND.md`      |
+| Système de design (jetons, carte, trains)   | `DESIGN.md`                |
+| Base de données : référentiel GTFS, PostGIS | `docs/05-DATABASE.md`      |
+| Dev container, compose, .env                | `docs/06-ENVIRONNEMENT.md` |
+| Branches, qualité, CI, revue                | `docs/07-COLLABORATION.md` |
+| Sécurité, injection de prompts              | `docs/08-SECURITE.md`      |
+| Décisions d'architecture                    | `docs/adr/`                |
 
 Ces documents font foi. En cas de contradiction entre eux ou avec une demande, **demande avant d'agir**.
 
@@ -65,7 +65,7 @@ Ces documents font foi. En cas de contradiction entre eux ou avec une demande, *
 - `pnpm gtfs:import` : importe le référentiel GTFS IDFM
 - `pnpm db:migrate`, `pnpm db:seed`, `pnpm db:reset`
 
-Depuis la session WSL, préfixe-les par `docker compose exec dev`. Hôtes des services (depuis le conteneur) : `db:5432`, `redis:6379`.
+Depuis la session WSL, préfixe-les par `docker compose exec dev`. Hôtes des services (depuis le conteneur) : `db:5432`.
 
 ## Règles de travail
 
@@ -73,7 +73,7 @@ Depuis la session WSL, préfixe-les par `docker compose exec dev`. Hôtes des se
 2. **Branche dédiée** pour chaque tâche (`feature/…`, `fix/…`, `chore/…`, `docs/…`) depuis `develop`. Jamais de commit direct sur `main` ou `develop`.
 3. **Conventional Commits** : `type(zone): description` (zones : realtime, api, web, mcp, db, infra).
 4. Avant de dire qu'une tâche est finie : `pnpm lint`, `pnpm test` et `pnpm build` passent.
-5. **Tests obligatoires** pour tout calcul de position, d'interpolation ou de décodage de flux, sur des données fixes. Jamais d'appel réel à PRIM dans les tests (`FEED_SOURCE=replay`).
+5. **Tests obligatoires** pour tout calcul de position, d'interpolation ou de décodage de flux, sur des données fixes. Jamais d'appel réel à PRIM dans les tests (`FEED_SOURCE=synthetic`).
 6. **Aucune nouvelle dépendance** (npm ou Go) sans l'avoir proposée et justifiée d'abord.
 7. **Jamais de secret** dans le code ni de modification de `.env` commitée. Seul `.env.example` est versionné.
 8. Une décision d'architecture nouvelle → propose un ADR dans `docs/adr/`.

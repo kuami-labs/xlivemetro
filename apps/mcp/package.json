@@ -1,0 +1,36 @@
+{
+  "name": "@kuami-labs/xlivemetro-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Serveur MCP de XLiveMetro : état du réseau ferré d'Île-de-France et liens vers la carte",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "xlivemetro-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ile-de-france",
+    "metro",
+    "rer",
+    "paris",
+    "transport"
+  ],
+  "engines": {
+    "node": ">=26"
+  }
+}

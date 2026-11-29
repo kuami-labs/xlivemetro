@@ -11,24 +11,23 @@ L'environnement est **du code**, versionné avec le projet. Un contributeur n'in
 | --------------------------------- | ------------------------------------------------------------- |
 | `.devcontainer/Dockerfile`        | le système et les outils du poste de travail                  |
 | `.devcontainer/devcontainer.json` | comment VS Code s'y attache : extensions, réglages, commandes |
-| `compose.yaml`                    | les services : PostgreSQL + PostGIS, Redis                    |
+| `compose.yaml`                    | les services : PostgreSQL + PostGIS                           |
 | `.env.example`                    | les variables d'environnement, sans secret                    |
 
 ## Parité dev / prod
 
-|                      | Dev                             | Prod                                |
-| -------------------- | ------------------------------- | ----------------------------------- |
-| Système              | Debian trixie                   | Debian trixie                       |
-| Node (LTS)           | 26                              | 26                                  |
-| Go                   | 1.27                            | 1.27                                |
-| PostgreSQL + PostGIS | 19 / 3.7                        | 19 / 3.7                            |
-| Redis                | 8                               | 8                                   |
-| Configuration        | fichier `.env` local            | variables d'environnement (Coolify) |
-| Flux temps réel      | rejeu enregistré (`FEED_SOURCE=replay`) ou votre clé PRIM | PRIM, clé de l'instance |
-| Données              | référentiel réduit (`pnpm db:seed`) | GTFS IDFM complet (`pnpm gtfs:import`) |
-| Rechargement à chaud | oui                             | non                                 |
+|                      | Dev                                                          | Prod                                   |
+| -------------------- | ------------------------------------------------------------ | -------------------------------------- |
+| Système              | Debian trixie                                                | Debian trixie                          |
+| Node (LTS)           | 26                                                           | 26                                     |
+| Go                   | 1.27                                                         | 1.27                                   |
+| PostgreSQL + PostGIS | 19 / 3.7                                                     | 19 / 3.7                               |
+| Configuration        | fichier `.env` local                                         | variables d'environnement (Coolify)    |
+| Flux temps réel      | flux synthétique (`FEED_SOURCE=synthetic`) ou votre clé PRIM | PRIM, clé de l'instance                |
+| Données              | référentiel réduit (`pnpm db:seed`)                          | GTFS IDFM complet (`pnpm gtfs:import`) |
+| Rechargement à chaud | oui                                                          | non                                    |
 
-Les six premières lignes sont **identiques**. Les autres diffèrent **exprès**.
+Les cinq premières lignes sont **identiques**. Les autres diffèrent **exprès**.
 
 ## Prérequis
 
@@ -49,7 +48,7 @@ Sur votre machine, et rien d'autre :
    git clone git@github.com:VOTRE-COMPTE/xlivemetro.git
    ```
 2. Ouvrez le dossier dans VS Code, puis **F1** → **Dev Containers: Reopen in Container**. Le premier build prend quelques minutes.
-3. À la création, le conteneur installe les dépendances et copie `.env.example` en `.env`. Rien d'autre à renseigner : le flux temps réel est rejoué depuis `fixtures/replay`. Pour les données réelles, ajoutez votre clé PRIM ([voir plus bas](#la-clé-prim-optionnelle)).
+3. À la création, le conteneur installe les dépendances et copie `.env.example` en `.env`. Rien d'autre à renseigner : le flux temps réel est généré à partir du référentiel de test (ADR 0011). Pour les données réelles, ajoutez votre clé PRIM ([voir plus bas](#la-clé-prim-optionnelle)).
 4. Dans le terminal de VS Code :
    ```bash
    pnpm db:migrate      # crée les tables
@@ -86,9 +85,9 @@ xlivemetro/
 # Même base que l'image de production : Node 26 (LTS) sur Debian trixie
 FROM mcr.microsoft.com/devcontainers/typescript-node:26-trixie
 
-# Client PostgreSQL 19 (dépôt officiel PGDG, comme le serveur) et compilateur protobuf
+# Client PostgreSQL 19 (dépôt officiel PGDG, comme le serveur)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-common protobuf-compiler \
+    && apt-get install -y --no-install-recommends postgresql-common \
     && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
     && apt-get install -y --no-install-recommends postgresql-client-19 \
     && rm -rf /var/lib/apt/lists/*
@@ -166,6 +165,8 @@ services:
       context: .
       dockerfile: .devcontainer/Dockerfile
     command: sleep infinity
+    # Un vrai processus init (tini) : récupère les processus terminés lancés par « docker compose exec »
+    init: true
     # Les commandes « docker compose exec dev … » tournent comme dans VS Code
     user: node
     working_dir: /workspace
@@ -178,8 +179,6 @@ services:
       - .:/workspace:cached
     depends_on:
       db:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   db:
@@ -198,21 +197,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-
-  redis:
-    image: redis:8
-    healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
 ```
 
-- **Le nom du service est le nom d'hôte** : depuis `dev`, la base est `db:5432`, Redis `redis:6379`.
+- **Le nom du service est le nom d'hôte** : depuis `dev`, la base est `db:5432`.
 - **Identifiants de dev** (`xlivemetro` / `xlivemetro`) : ce ne sont pas des secrets.
-- **`healthcheck` + `depends_on`** : le poste de travail attend que la base et Redis soient prêts.
-- Avant la première release, figez chaque image sur une version précise (`redis:8.x.y`, `postgres:19.x` dans `db/Dockerfile`).
+- **`healthcheck` + `depends_on`** : le poste de travail attend que la base soit prête.
+- Avant la première release, figez chaque image sur une version précise (`postgres:19.x` dans `db/Dockerfile`).
 
 ### db/Dockerfile
 
@@ -231,14 +221,12 @@ Les extensions (`postgis`, `pg_trgm`) sont créées par la première migration P
 
 ### compose.ci.yaml
 
-En CI, la base et Redis sont publiés sur `localhost` pour les tests lancés sur le runner :
+En CI, la base est publiée sur `localhost` pour les tests lancés sur le runner :
 
 ```yaml
 services:
   db:
     ports: ['5432:5432']
-  redis:
-    ports: ['6379:6379']
 ```
 
 ### .nvmrc
@@ -254,30 +242,41 @@ Lu par `actions/setup-node` en CI ; le dev container fixe la même version.
 ```bash
 # Copié en .env à la création du conteneur. Le .env n'est JAMAIS commité.
 
-# Base et cache (services du compose.yaml)
+# Base de données (service du compose.yaml)
 DATABASE_URL=postgres://xlivemetro:xlivemetro@db:5432/xlivemetro
-REDIS_URL=redis://redis:6379
 
 # Ports
 API_PORT=4000
 REALTIME_PORT=4100
 WEB_URL=http://localhost:3000
+# Service temps réel vu par l'API (réseau interne)
+REALTIME_URL=http://localhost:4100
+# Géocodage des adresses (F17, ADR 0020) : facultatif, IGN Géoplateforme par défaut
+# GEOCODER_URL=https://data.geopf.fr/geocodage
 # Adresses vues par le navigateur
 NEXT_PUBLIC_API_URL=http://localhost:4000
 NEXT_PUBLIC_REALTIME_URL=ws://localhost:4100/ws
 
-# Flux temps réel : replay | prim (ADR 0005)
-FEED_SOURCE=replay
+# Flux temps réel : synthetic | replay | prim (ADR 0005, 0011)
+# synthetic : généré depuis les horaires du référentiel, sans clé
+FEED_SOURCE=synthetic
 FEED_INTERVAL=30s
 REPLAY_DIR=./fixtures/replay
+# Décalage d'horloge du service temps réel (synthetic, replay) : voir des trains la nuit, ex. 7h
+# CLOCK_OFFSET=7h
 # prim : clé personnelle du portail PRIM d'IDFM (https://prim.iledefrance-mobilites.fr)
 PRIM_API_KEY=
+# Adresses PRIM (par défaut : requêtes globales Estimated Timetable et General Message)
+# PRIM_ET_URL=
+# PRIM_GM_URL=
 
-# Fond de carte (style vectoriel OSM, sans clé)
+# Fonds de carte (styles vectoriels OSM, sans clé) : thèmes sombre et clair
 NEXT_PUBLIC_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/dark
+NEXT_PUBLIC_MAP_STYLE_URL_LIGHT=https://tiles.openfreemap.org/styles/positron
 
-# Serveur MCP : instance interrogée
+# Serveur MCP : instance interrogée et carte vers laquelle pointent ses liens
 XLIVEMETRO_API_URL=http://localhost:4000
+XLIVEMETRO_WEB_URL=http://localhost:3000
 
 # Logs : lisibles en dev, JSON en production ou avec LOG_FORMAT=json
 # LOG_LEVEL=info
@@ -286,7 +285,7 @@ XLIVEMETRO_API_URL=http://localhost:4000
 SENTRY_DSN=
 ```
 
-- `FEED_SOURCE=replay` rejoue un flux enregistré : **aucune clé ni aucun compte n'est nécessaire pour contribuer**.
+- `FEED_SOURCE=synthetic` génère le temps réel à partir des horaires du référentiel : **aucune clé ni aucun compte n'est nécessaire pour contribuer**. `replay` rejoue des réponses PRIM enregistrées dans `REPLAY_DIR`.
 - Le dossier `.secrets/` et le fichier `.env` sont dans `.gitignore`.
 
 ### .gitattributes et .gitignore
@@ -331,12 +330,12 @@ Enregistrer un jeu de rejeu : `pnpm --filter realtime record -- --duration 1h` (
 
 ## Accéder aux services
 
-| Service    | Depuis le conteneur     | Depuis votre machine                                           |
-| ---------- | ----------------------- | -------------------------------------------------------------- |
-| Web        | `http://localhost:3000` | `http://localhost:3000`                                        |
-| API        | `http://localhost:4000` | `http://localhost:4000`                                        |
+| Service    | Depuis le conteneur     | Depuis votre machine                                               |
+| ---------- | ----------------------- | ------------------------------------------------------------------ |
+| Web        | `http://localhost:3000` | `http://localhost:3000`                                            |
+| API        | `http://localhost:4000` | `http://localhost:4000`                                            |
 | PostgreSQL | `psql $DATABASE_URL`    | TablePlus, DBeaver : `127.0.0.1:5432`, `xlivemetro` / `xlivemetro` |
-| Realtime   | `http://localhost:4100` | `http://localhost:4100` (WebSocket : `/ws`)                    |
+| Realtime   | `http://localhost:4100` | `http://localhost:4100` (WebSocket : `/ws`)                        |
 
 Web, API et realtime sont publiés sur `127.0.0.1` par `compose.yaml` : ils sont joignables depuis le navigateur même sans VS Code (Claude Desktop en session WSL). Si un port est déjà pris sur votre machine, changez le port de gauche dans `compose.yaml`.
 
@@ -358,7 +357,7 @@ Le projet utilise **pnpm** exclusivement, jamais npm ni yarn.
 | --------------------------------- | --------------------------------------------------- |
 | `npm install`                     | `pnpm install`                                      |
 | `npm install -D paquet` (racine)  | `pnpm add -D -w paquet`                             |
-| `npm install paquet` dans une app | `pnpm --filter @xlivemetro/api add paquet`            |
+| `npm install paquet` dans une app | `pnpm --filter @xlivemetro/api add paquet`          |
 | `npm run script`                  | `pnpm script`                                       |
 | `npx outil`                       | `pnpm dlx outil` (ou `pnpm exec` s'il est installé) |
 | `npm ci`                          | `pnpm install --frozen-lockfile`                    |
@@ -377,17 +376,17 @@ Ainsi, le Node, pnpm et `psql` utilisés sont toujours ceux du conteneur.
 
 ## Commandes utiles
 
-| Commande                                        | Effet                                              |
-| ----------------------------------------------- | -------------------------------------------------- |
-| `pnpm dev`                                      | lance realtime, api et web avec rechargement à chaud |
-| `pnpm gtfs:import`                              | importe le référentiel GTFS IDFM complet           |
-| `pnpm build`                                    | compile tout, comme la CI                          |
-| `pnpm test`                                     | tests unitaires et d'intégration                   |
-| `pnpm lint` / `pnpm format`                     | ESLint / Prettier                                  |
-| `pnpm db:migrate`                               | applique les migrations Prisma                     |
-| `pnpm db:seed`                                  | charge le référentiel réduit des fixtures          |
-| `pnpm db:reset`                                 | vide la base, rejoue migrations et seed            |
-| `pnpm --filter @xlivemetro/db exec prisma studio` | interface Prisma Studio                            |
+| Commande                                          | Effet                                                |
+| ------------------------------------------------- | ---------------------------------------------------- |
+| `pnpm dev`                                        | lance realtime, api et web avec rechargement à chaud |
+| `pnpm gtfs:import`                                | importe le référentiel GTFS IDFM complet             |
+| `pnpm build`                                      | compile tout, comme la CI                            |
+| `pnpm test`                                       | tests unitaires et d'intégration                     |
+| `pnpm lint` / `pnpm format`                       | ESLint / Prettier                                    |
+| `pnpm db:migrate`                                 | applique les migrations Prisma                       |
+| `pnpm db:seed`                                    | charge le référentiel réduit des fixtures            |
+| `pnpm db:reset`                                   | vide la base, rejoue migrations et seed              |
+| `pnpm --filter @xlivemetro/db exec prisma studio` | interface Prisma Studio                              |
 
 ## Vérifier l'environnement
 
@@ -397,8 +396,7 @@ go version       # go1.27…
 pnpm -v          # version de packageManager
 psql --version   # 19…
 psql $DATABASE_URL -c "SELECT 1"
-redis-cli -u $REDIS_URL ping     # PONG (si redis-tools est installé)
-curl http://localhost:4000/health   # {"status":"ok","db":"ok","redis":"ok"}
+curl http://localhost:4000/health   # {"status":"ok","db":"ok","realtime":"ok"}
 curl http://localhost:4100/health   # {"status":"ok","source":"replay","last_cycle_age_s":…}
 ```
 
@@ -429,5 +427,5 @@ curl http://localhost:4100/health   # {"status":"ok","source":"replay","last_cyc
 | Conteneurs en conflit           | supprimez-les dans Docker Desktop, puis **Rebuild Container**                                               |
 | `Author identity unknown`       | configurez git sur votre machine, puis **Rebuild Container**                                                |
 | `Permission denied (publickey)` | sur votre machine, `ssh-add -l` doit lister votre clé ; sinon `ssh-add`                                     |
-| Carte sans véhicules            | `curl localhost:4100/health` : source, âge du dernier cycle ; en `prim`, vérifiez la clé et les quotas       |
+| Carte sans véhicules            | `curl localhost:4100/health` : source, âge du dernier cycle ; en `prim`, vérifiez la clé et les quotas      |
 | Tout est cassé                  | `docker system prune -a --volumes` (supprime **toutes** les données Docker locales), puis redémarrez Docker |
