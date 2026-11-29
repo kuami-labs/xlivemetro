@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type Journey, type Place, type Station, type StationWalk } from '@/lib/api';
 import { timeLabel } from '@/lib/format';
 import {
@@ -13,6 +13,7 @@ import {
   type JourneyTag,
 } from '@/lib/journeyFormat';
 import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
+import { isSaved, type PlaceTarget, type Places } from '@/lib/places';
 import AddressPicker from './AddressPicker';
 import LineBadge from './LineBadge';
 import Panel from './Panel';
@@ -35,14 +36,28 @@ type To = { kind: 'station'; station: Station | null } | { kind: 'address'; plac
  * Itinéraire métro/RER/tram (F12, F13). Depuis « ma position », les gares proches sont
  * calculées ici : seuls des identifiants de gares et des durées de marche sont envoyés.
  */
+function initialTarget(t?: PlaceTarget): To {
+  if (!t) return { kind: 'station', station: null };
+  return t.type === 'station'
+    ? { kind: 'station', station: { id: t.id, name: t.name, lat: t.lat, lon: t.lon, lines: [] } }
+    : { kind: 'address', place: { label: t.label, lat: t.lat, lon: t.lon } };
+}
+
 export default function JourneyPanel({
   stationPoints,
+  initialTo,
+  places,
+  onToggleSaved,
   onPreview,
   onBoard,
   onPosition,
   onClose,
 }: {
   stationPoints: () => StationPoint[];
+  /** Destination choisie depuis un lieu enregistré : la recherche part d'office (F21) */
+  initialTo?: PlaceTarget;
+  places?: Places;
+  onToggleSaved?: (t: PlaceTarget) => void;
   /** Itinéraire à tracer ; destination = adresse choisie (marche finale tracée) */
   onPreview: (j: Journey | null, destination: Place | null) => void;
   onBoard: (tripId: string, destinationId: string | null) => void;
@@ -51,7 +66,7 @@ export default function JourneyPanel({
   onClose: () => void;
 }) {
   const [from, setFrom] = useState<From>({ kind: 'position' });
-  const [to, setTo] = useState<To>({ kind: 'station', station: null });
+  const [to, setTo] = useState<To>(() => initialTarget(initialTo));
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [journeys, setJourneys] = useState<Journey[]>([]);
@@ -138,6 +153,21 @@ export default function JourneyPanel({
 
   const hasTo = to.kind === 'station' ? to.station !== null : to.place !== null;
   const canSearch = hasTo && (from.kind === 'position' || from.station !== null);
+
+  // Lieu enregistré choisi à l'accueil : la recherche part tout de suite (geste du visiteur)
+  const autoRun = useRef(initialTo !== undefined);
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  useEffect(() => {
+    if (!autoRun.current) return;
+    autoRun.current = false;
+    runRef.current();
+  }, []);
+
+  const addressTarget: PlaceTarget | null =
+    to.kind === 'address' && to.place ? { type: 'address', ...to.place } : null;
   const current = journeys[selected];
   const tags = journeyTags(journeys);
   const ride = current ? firstRide(current) : null;
@@ -225,6 +255,10 @@ export default function JourneyPanel({
               label="Adresse d’arrivée"
               value={to.place}
               onChange={(p) => setTo({ kind: 'address', place: p })}
+              saved={addressTarget && places ? isSaved(places, addressTarget) : false}
+              onToggleSave={
+                addressTarget && onToggleSaved ? () => onToggleSaved(addressTarget) : undefined
+              }
             />
           )}
         </fieldset>
