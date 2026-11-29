@@ -3,6 +3,7 @@
 > Document produit : vision, utilisateurs, fonctionnalités, données et plan.
 > Fichiers liés : `02-STACK.md`, `03-BACKEND.md`, `04-FRONTEND.md`, `05-DATABASE.md`.
 > Mise à jour du 2026-11-27 : ajout de l'**assistant de trajet** (autour de moi, itinéraire, suivi de son train), voir [ADR 0017](adr/0017-assistant-de-trajet.md).
+> Mise à jour du 2026-11-29 : **version 0.2, mobile d'abord** (parcours « Où allez-vous ? », guidage pas à pas, PWA installable), voir [ADR 0021](adr/0021-parcours-mobile-dabord.md), [ADR 0022](adr/0022-pwa.md) et [ADR 0023](adr/0023-logique-partagee-app-native.md).
 
 ## Vision et problème
 
@@ -41,7 +42,7 @@
 
 **Dans le périmètre :** métro (16 lignes), RER (A à E), tram (T1 à T14) ; carte 3D ; prochains départs ; perturbations ; gares autour de moi ; itinéraires métro/RER/tram (avec marche à pied au départ, à l'arrivée et en correspondance) ; suivi de son train ; serveur MCP.
 
-**Hors périmètre v1 :** bus, Transilien et TER, vélos et trottinettes, comptes utilisateurs, notifications push (téléphone verrouillé ou onglet fermé), application mobile native, IA dans l'application, détection automatique du train à bord (pas de GPS fiable en souterrain).
+**Hors périmètre v1 :** bus, Transilien et TER, vélos et trottinettes, comptes utilisateurs, notifications push (téléphone verrouillé ou onglet fermé), application mobile native (préparée en v0.2, ADR 0023), IA dans l'application, détection automatique du train à bord (pas de GPS fiable en souterrain).
 
 ## Confidentialité de la position (règle de produit)
 
@@ -84,6 +85,21 @@ La position du visiteur est une **donnée personnelle**. Elle est demandée par 
 
 **Itinéraires incomplets (assumés en v1).** Le calculateur ne connaît que le métro, le RER et le tram, avec de la marche à pied (1,5 km au plus au départ et à l'arrivée, 400 m en correspondance hors liaisons internes des gares). Quand aucun itinéraire n'existe dans ces limites, l'application l'indique (« aucun trajet en métro, RER ou tram ») sans proposer de trajet approximatif.
 
+### Version 0.2 : mobile d'abord
+
+Le parcours s'inspire des applications de trajet de référence (« Où allez-vous ? », comparaison des options, guidage pas à pas), sans en reprendre l'identité. Il est conçu d'abord pour le téléphone, puis adapté au grand écran. Maquette validée le 2026-11-29 ; règles de design dans `DESIGN.md` (ADR 0021).
+
+| #   | Fonctionnalité                | User story                                                                                     | Critère d'acceptation                                                                                                                                                                                          | Priorité |
+| --- | ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| F19 | Accueil mobile                | J'ouvre l'application et je peux tout de suite chercher où aller, sans perdre la carte vivante | Carte plein écran ; feuille du bas (3 hauteurs) : « Où allez-vous ? », heure de départ, lieux enregistrés, résumé des perturbations, gares proches et départs ; adaptée au grand écran en panneau latéral      | Must     |
+| F20 | Date et heure du trajet       | Je pars maintenant, à une heure donnée, ou je dois arriver avant une heure                     | « Maintenant », « Partir à », « Arriver avant » ; aujourd'hui, demain ou un jour proche ; heure réglable par pas de 15 min ou saisie ; dans la limite des horaires chargés                                     | Must     |
+| F21 | Lieux enregistrés             | J'enregistre Maison, Travail et mes lieux favoris pour y aller en un geste                     | Adresses ou gares, dans le navigateur (`localStorage`), sans compte ; durée du trajet affichée sur le raccourci                                                                                                | Must     |
+| F22 | Comparaison des itinéraires   | Je compare les options d'un coup d'œil et je choisis selon mes préférences                     | Frise proportionnelle par option (marche, chaque train à sa couleur) ; prochains départs de la même option ; filtres (moins de marche, sans tram, éviter une ligne)                                            | Must     |
+| F23 | Guidage pas à pas             | Une fois parti, l'application me dit à chaque instant quoi faire : marcher, monter, descendre  | Étape en cours, compte à rebours, arrêts restants ; part de la carte et de l'étape réglable ; alerte de descente plein écran (et notification si autorisée, application ouverte) ; remplace l'écran de F15/F16 | Must     |
+| F24 | État du réseau                | Je vois d'un coup d'œil quelles lignes sont perturbées                                         | Lignes perturbées avec message officiel cité, autres lignes en trafic normal ; filtre par mode                                                                                                                 | Should   |
+| F25 | Application installable (PWA) | J'installe XLiveMetro sur mon téléphone et je retrouve l'interface même sans réseau            | Manifeste, icônes ; interface, référentiel et lieux disponibles hors ligne ; le temps réel signale clairement l'absence de réseau ; aucune notification push serveur (ADR 0022)                                | Must     |
+| F26 | Conseil de voiture            | Je sais où monter dans le train pour sortir ou changer au plus vite                            | Affiché seulement avec une source fiable ; les données utilisées (GTFS, SIRI Lite) ne le contiennent pas, source à trouver (ADR 0021) : en attente                                                             | Could    |
+
 ## Données
 
 | Source                                          | Contenu                                                                                 | Usage                                      | Fréquence        |
@@ -113,17 +129,20 @@ Sources vérifiées le 2026-11-27 : voir [ADR 0010](adr/0010-sources-idfm.md). Q
 
 ## Plan
 
-| Étape | Objectif            | Livrables                                                                                                               | État               |
-| ----- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| 0     | Fondations          | dev container, dépôt, CI (TS + Go), squelette, spike des sources                                                        | fait               |
-| 1     | Données             | import GTFS (PostGIS), flux synthétique, sources replay et PRIM                                                         | fait               |
-| 2     | Temps réel          | positions estimées, WebSocket binaire, carte MapLibre + deck.gl                                                         | fait               |
-| 3     | Produit             | fiches, perturbations, recherche, filtres, système de design, rames 3D                                                  | fait               |
-| 4     | Bonus               | serveur MCP                                                                                                             | fait               |
-| 5     | Assistant de trajet | F11 autour de moi ; moteur d'itinéraire (ADR 0018) ; F12, F13, F14 (alternatives, ADR 0019) ; F15, F16 ; F17 (ADR 0020) | fait (F18 reporté) |
-| 6     | Publication         | README et release v0.1.0 ; clé PRIM et ingestion réelle, hébergement (ADR), MCP sur npm, F18                            | en cours           |
+| Étape | Objectif              | Livrables                                                                                                               | État               |
+| ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 0     | Fondations            | dev container, dépôt, CI (TS + Go), squelette, spike des sources                                                        | fait               |
+| 1     | Données               | import GTFS (PostGIS), flux synthétique, sources replay et PRIM                                                         | fait               |
+| 2     | Temps réel            | positions estimées, WebSocket binaire, carte MapLibre + deck.gl                                                         | fait               |
+| 3     | Produit               | fiches, perturbations, recherche, filtres, système de design, rames 3D                                                  | fait               |
+| 4     | Bonus                 | serveur MCP                                                                                                             | fait               |
+| 5     | Assistant de trajet   | F11 autour de moi ; moteur d'itinéraire (ADR 0018) ; F12, F13, F14 (alternatives, ADR 0019) ; F15, F16 ; F17 (ADR 0020) | fait (F18 reporté) |
+| 6     | Publication           | README et release v0.1.0 ; clé PRIM et ingestion réelle, hébergement (ADR), MCP sur npm, F18                            | en cours           |
+| 7     | Mobile d'abord (v0.2) | règles de design v0.2 ; F19 à F25 ; logique partagée (ADR 0023) ; release v0.2.0                                        | à faire            |
 
 Ordre proposé pour l'étape 5 : F11 (simple, utile tout de suite), puis F15 et F16 (réutilisent la fiche train), puis le moteur d'itinéraire et F12, F13, F14.
+
+Ordre proposé pour l'étape 7 : jetons et composants v0.2, puis F19 (accueil) et F21 (lieux), F20 (heure, moteur compris), F22 (comparaison), F23 (guidage), F24 (réseau), enfin F25 (PWA) et la logique partagée.
 
 ## Risques
 

@@ -78,6 +78,33 @@ Trois représentations au choix (`RepresentationPicker`, préférence en `localS
 - Toute information de la carte existe en texte (fiches, recherche).
 - `prefers-reduced-motion` : pas d'interpolation des trains, pas d'animation de caméra.
 
+## Version 0.2 : mobile d'abord (en cours d'application)
+
+Décision : [ADR 0021](docs/adr/0021-parcours-mobile-dabord.md). Ces règles remplacent les sections précédentes au fur et à mesure de l'étape 7 du PRD ; la maquette validée (7 écrans, sombre et clair) sert de référence.
+
+**Parcours** : carte vivante en fond, **feuille du bas** à 3 hauteurs (réduite, moitié, plein écran) qui porte chaque étape : accueil « Où allez-vous ? », recherche (avec date et heure), options, détail, guidage « En route », alerte de descente, état du réseau. Sur grand écran, la feuille devient un panneau latéral de 400 px.
+
+| Jeton         | Sombre    | Clair     | Usage                                            |
+| ------------- | --------- | --------- | ------------------------------------------------ |
+| `--bg`        | `#10141B` | `#F7F4EF` | fond                                             |
+| `--surface`   | `#171C25` | `#FFFFFF` | feuilles, panneaux                               |
+| `--surface-2` | `#212835` | `#F3EFE9` | cartes, champs                                   |
+| `--border`    | `#2F3848` | `#E0D9CE` | bordures                                         |
+| `--text`      | `#F3F5F8` | `#151920` | texte principal                                  |
+| `--text-2`    | `#D0D6DF` | `#363E4B` | texte secondaire fort                            |
+| `--muted`     | `#A3ADBC` | `#5B6471` | libellés, aides                                  |
+| `--accent`    | `#22D3EE` | `#0E7490` | action, sélection, données en direct             |
+| `--warm`      | `#FF9F5A` | `#D9672A` | perturbations, retards (fond doux + texte foncé) |
+| `--ok`        | `#4ADE80` | `#16A34A` | trafic normal                                    |
+| `--violet`    | `#B9A3FF` | `#6D4AD1` | conseils (voiture, correspondance)               |
+
+- **Typographie** : 44 px / 800 pour le moment clé (« Descendez »), titres 24 / 800, gares et directions 17 / 700, texte 16 / 500, secondaire 14, **minimum 13 px** ; chiffres qui changent en JetBrains Mono tabulaire (16 à 32 px).
+- **Boutons** : principal 56 px, rayon 16, un seul par écran ; secondaire 52 px, rayon 14, bordure ; puces 40 px, rayon 20 ; icônes 48 px, rayon 14, toujours nommées. Cibles ≥ 44 px. Libellés courts, gras, centrés, jamais tronqués ; icône 20 à 22 px, 10 px d'écart.
+- **Formes** : rayons 7 (badge RER), 14 (boutons), 16 (cartes), 18 (options), 24 (feuilles) ; espacements 4, 8, 12, 16, 24 ; marges d'écran 16 px ; lignes de liste 52 à 60 px.
+- **Labels d'itinéraire** : le plus rapide (accent), moins de correspondances (violet), moins de marche (vert), le moins cher (chaud), le plus long (neutre).
+- **Frise d'itinéraire** : segments proportionnels à la durée ; marche en gris, chaque train à la couleur de sa ligne avec son nom.
+- **Alertes** : perturbation sur fond chaud doux, titre en texte chaud, message officiel cité ; descente en grande carte pleine à l'accent, texte très grand, progression en segments. Jamais de triangle d'avertissement seul ni de bandeau rouge.
+
 ## Mobile
 
 Sous 640 px : la barre se réduit à la recherche, la fiche gare devient un panneau en bas d'écran ; légende, filtres et commandes de vue sont masqués.
