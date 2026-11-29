@@ -14,7 +14,21 @@ import {
 } from '@/lib/journeyFormat';
 import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
 import { isSaved, type PlaceTarget, type Places } from '@/lib/places';
+import {
+  dayLabel,
+  HORIZON_DAYS,
+  nextQuarter,
+  parseTime,
+  shift,
+  timeText,
+  whenLabel,
+  whenUnix,
+  type When,
+} from '@/lib/when';
 import AddressPicker from './AddressPicker';
+import Button from './Button';
+import Chip from './Chip';
+import IconButton from './IconButton';
 import LineBadge from './LineBadge';
 import Panel from './Panel';
 import StationPicker from './StationPicker';
@@ -67,6 +81,18 @@ export default function JourneyPanel({
 }) {
   const [from, setFrom] = useState<From>({ kind: 'position' });
   const [to, setTo] = useState<To>(() => initialTarget(initialTo));
+  // Heure du trajet (F20) : maintenant, partir à, arriver avant
+  const [when, setWhen] = useState<When>({ mode: 'now' });
+  const [searchedWhen, setSearchedWhen] = useState<When>({ mode: 'now' });
+  const whenRef = useRef<When>({ mode: 'now' });
+  const pickMode = (mode: When['mode']) =>
+    setWhen((w) =>
+      mode === 'now'
+        ? { mode: 'now' }
+        : w.mode === 'now'
+          ? { mode, ...nextQuarter() }
+          : { ...w, mode },
+    );
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const [message, setMessage] = useState('');
   const [journeys, setJourneys] = useState<Journey[]>([]);
@@ -79,7 +105,7 @@ export default function JourneyPanel({
     setStatus('done');
     setMessage(
       js.length === 0
-        ? 'Aucun trajet en métro, RER ou tram pour le moment (bus et Transilien non couverts).'
+        ? `Aucun trajet en métro, RER ou tram ${whenRef.current.mode === 'now' ? 'pour le moment' : 'à cette heure'} (bus et Transilien non couverts).`
         : '',
     );
   };
@@ -105,7 +131,13 @@ export default function JourneyPanel({
       return;
     }
     try {
-      show(await api.journeys(origins, dest));
+      const at = whenUnix(when);
+      show(
+        await api.journeys(origins, dest, {
+          at,
+          by: when.mode === 'arrive' ? 'arrive' : 'depart',
+        }),
+      );
     } catch {
       setStatus('error');
       setMessage('Calcul impossible pour le moment. Réessayez.');
@@ -114,6 +146,8 @@ export default function JourneyPanel({
 
   const run = () => {
     if (!canSearch) return;
+    setSearchedWhen(when);
+    whenRef.current = when;
     setStatus('loading');
     setMessage('');
     if (from.kind === 'station') {
@@ -263,19 +297,105 @@ export default function JourneyPanel({
           )}
         </fieldset>
 
-        <button
-          type="button"
-          disabled={!canSearch || status === 'loading'}
-          onClick={run}
-          className="h-11 rounded-[10px] bg-accent text-sm font-semibold text-on-accent disabled:opacity-50"
-        >
-          {status === 'loading' ? 'Calcul…' : 'Rechercher'}
-        </button>
+        <fieldset className="flex min-w-0 flex-col gap-3 rounded-[16px] bg-surface-2 p-3.5">
+          <legend className="sr-only">Quand</legend>
+          <div
+            role="group"
+            aria-label="Heure du trajet"
+            className="flex gap-1 rounded-[14px] bg-bg p-1"
+          >
+            {(
+              [
+                ['now', 'Maintenant'],
+                ['depart', 'Partir à'],
+                ['arrive', 'Arriver avant'],
+              ] as const
+            ).map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={when.mode === m}
+                onClick={() => pickMode(m)}
+                className={`h-10 flex-1 rounded-[10px] text-[15px] ${when.mode === m ? 'bg-surface font-bold text-text shadow-sm' : 'font-semibold text-text-2'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {when.mode !== 'now' && (
+            <>
+              <div
+                role="group"
+                aria-label="Jour"
+                className="flex gap-2 overflow-x-auto [scrollbar-width:none]"
+              >
+                {Array.from({ length: HORIZON_DAYS }, (_, d) => (
+                  <Chip
+                    key={d}
+                    pressed={when.day === d}
+                    onClick={() => setWhen({ ...when, day: d })}
+                  >
+                    {dayLabel(d)}
+                  </Chip>
+                ))}
+              </div>
+              <div className="flex items-center gap-3">
+                <IconButton label="15 minutes plus tôt" onClick={() => setWhen(shift(when, -1))}>
+                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      d="M4 10h12"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </IconButton>
+                <label className="flex flex-1 flex-col items-center">
+                  <span className="text-[13px] text-muted">
+                    {when.mode === 'depart' ? 'Heure de départ' : 'Heure d’arrivée'}
+                  </span>
+                  <input
+                    type="time"
+                    step={300}
+                    value={timeText(when.minutes)}
+                    onChange={(e) => {
+                      const m = parseTime(e.target.value);
+                      if (m !== null) setWhen({ ...when, minutes: m });
+                    }}
+                    className="w-32 bg-transparent text-center font-mono text-[28px] font-bold text-text outline-none"
+                  />
+                </label>
+                <IconButton label="15 minutes plus tard" onClick={() => setWhen(shift(when, 1))}>
+                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                    <path
+                      d="M4 10h12M10 4v12"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </IconButton>
+              </div>
+              {when.day > 0 && (
+                <p className="text-[13px] text-muted">
+                  Horaires théoriques : les retards ne sont connus que pour aujourd’hui.
+                </p>
+              )}
+            </>
+          )}
+        </fieldset>
+
+        <Button disabled={!canSearch || status === 'loading'} onClick={run}>
+          {status === 'loading' ? 'Calcul…' : 'Voir les itinéraires'}
+        </Button>
 
         {message && (
           <p className={`text-sm ${status === 'error' ? 'text-alert' : 'text-muted'}`}>{message}</p>
         )}
 
+        {journeys.length > 0 && searchedWhen.mode !== 'now' && (
+          <p className="font-mono text-sm font-semibold text-text-2">{whenLabel(searchedWhen)}</p>
+        )}
         {journeys.length > 0 && (
           <ul className="flex flex-col gap-2" aria-label="Itinéraires proposés">
             {journeys.map((j, i) => (

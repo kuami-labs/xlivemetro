@@ -264,6 +264,7 @@ export class ReferentialService {
     from: { id: string; walkSec: number }[],
     to: { id: string; walkSec: number }[],
     at?: number,
+    by: 'depart' | 'arrive' = 'depart',
   ) {
     const { stations, lines, byQuay } = await this.load();
     const quays = (points: { id: string; walkSec: number }[]) =>
@@ -274,6 +275,7 @@ export class ReferentialService {
       });
     const qs = new URLSearchParams({ from: quays(from).join(','), to: quays(to).join(',') });
     if (at !== undefined) qs.set('at', String(at));
+    if (by === 'arrive') qs.set('by', 'arrive');
     const js = (await this.realtime.get<RealtimeJourney[]>(`/journeys?${qs}`)) ?? [];
     const station = (quay: string) => {
       const s = byQuay.get(quay);
