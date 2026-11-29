@@ -10,12 +10,23 @@ import {
   journeySummary,
   journeyTags,
   TAG_LABELS,
+  type JourneyTag,
 } from '@/lib/journeyFormat';
 import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
 import AddressPicker from './AddressPicker';
 import LineBadge from './LineBadge';
 import Panel from './Panel';
 import StationPicker from './StationPicker';
+import Tag, { type TagTone } from './Tag';
+
+// Couleur par sens (DESIGN.md v0.2)
+const TAG_TONES: Record<JourneyTag, TagTone> = {
+  fastest: 'accent',
+  fewestTransfers: 'violet',
+  leastWalk: 'ok',
+  cheapest: 'warm',
+  longest: 'neutral',
+};
 
 type From = { kind: 'position' } | { kind: 'station'; station: Station | null };
 type To = { kind: 'station'; station: Station | null } | { kind: 'address'; place: Place | null };
@@ -244,12 +255,9 @@ export default function JourneyPanel({
                   {tags[i].length > 0 && (
                     <span className="flex flex-wrap gap-1">
                       {tags[i].map((t) => (
-                        <span
-                          key={t}
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${t === 'longest' ? 'bg-surface-2 text-muted' : 'bg-accent-soft text-accent'}`}
-                        >
+                        <Tag key={t} tone={TAG_TONES[t]}>
                           {TAG_LABELS[t]}
-                        </span>
+                        </Tag>
                       ))}
                     </span>
                   )}
