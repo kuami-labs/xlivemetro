@@ -136,6 +136,22 @@ describe('API (e2e)', () => {
       .expect(400);
   });
 
+  it('une erreur ne se met jamais en cache', async () => {
+    await request(app.getHttpServer())
+      .get('/lines/IDFM:inconnue')
+      .expect(404)
+      .expect('Cache-Control', 'no-store');
+    await request(app.getHttpServer())
+      .get('/lines/x')
+      .expect(400)
+      .expect('Cache-Control', 'no-store');
+    // Les réponses valides gardent leur cache
+    await request(app.getHttpServer())
+      .get('/lines')
+      .expect(200)
+      .expect('Cache-Control', /max-age=3600/);
+  });
+
   it('GET /geocode : adresses d’Île-de-France, jamais en cache partagé', async () => {
     const res = await request(app.getHttpServer())
       .get('/geocode?q=' + encodeURIComponent('20 avenue de Ségur'))
