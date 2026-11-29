@@ -28,7 +28,9 @@
 - **État du réseau** : lignes perturbées avec le message officiel, et les autres.
 - **Application installable** : ouverture sans réseau, lignes et gares disponibles hors ligne.
 
-![Un itinéraire Gare de Lyon → Montparnasse : options avec labels et prix, seul le trajet choisi sur la carte](docs/images/itineraire.jpg)
+![Itinéraires Nation → La Défense : labels, frise proportionnelle, prochains départs et prix ; seul le trajet choisi sur la carte](docs/images/itineraires-v02.jpg)
+
+<img src="docs/images/guidage-mobile.png" width="300" alt="Guidage pas à pas sur téléphone : étape en cours, compte à rebours, étape suivante">
 
 **Le serveur MCP** (bonus) : « Mon RER B est-il à l'heure ? », « Prochains départs à Châtelet ? ». Cinq outils en lecture seule, avec un lien vers la carte : voir [apps/mcp](apps/mcp/README.md).
 
