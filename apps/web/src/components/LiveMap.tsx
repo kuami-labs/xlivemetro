@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Journey, type Line, type Mode, type Place } from '@/lib/api';
 import { hexToRgba, type RGBA } from '@/lib/colors';
 import { ATTRIBUTION, API_URL, INITIAL_VIEW, REALTIME_URL } from '@/lib/config';
+import { retry } from '@/lib/retry';
 import { loadFavorites, type Favorite } from '@/lib/favorites';
 import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
 import { journeyBounds } from '@/lib/journeyFormat';
@@ -181,6 +182,7 @@ export default function LiveMap() {
   const [zoom, setZoom] = useState(INITIAL_VIEW.zoom);
   const [nearby, setNearby] = useState<NearbyState | null>(null);
   const [journeyOpen, setJourneyOpen] = useState(false);
+  const [referentialError, setReferentialError] = useState(false);
   const [linesByName, setLinesByName] = useState<Map<string, Line>>(new Map());
 
   const select = useCallback((s: Selection) => {
@@ -256,6 +258,7 @@ export default function LiveMap() {
     let outline = new Uint8Array(0);
     let widths = new Float32Array(0);
     let raf = 0;
+    let disposed = false;
     let lastFollow = 0;
     // isStyleLoaded() reste faux juste après nos propres ajouts : drapeau posé à « style.load »
     let styleReady = false;
@@ -384,33 +387,45 @@ export default function LiveMap() {
       recolor();
     };
 
-    void Promise.all([
-      api.lines(),
-      fetch(`${API_URL}/lines.geojson`).then(
-        (r) => r.json() as Promise<{ features: LineFeature[] }>,
-      ),
-      fetch(`${API_URL}/stations.geojson`).then(
-        (r) => r.json() as Promise<{ features: StationFeature[] }>,
-      ),
-    ]).then(([lines, lg, sg]) => {
-      linesRef.current = lines;
-      setLinesByName(new Map(lines.map((l) => [l.shortName, l])));
-      stationPointsRef.current = sg.features.map((f) => ({
-        id: f.properties.id,
-        name: f.properties.name,
-        lon: f.geometry.coordinates[0],
-        lat: f.geometry.coordinates[1],
-        lines: f.properties.lines,
-      }));
-      lineColors = new Map(lines.map((l) => [l.id, hexToRgba(l.color)]));
-      lineModes = new Map(lines.map((l) => [l.id, l.mode]));
-      linesGeo = lg;
-      stations = sg.features;
-      addLines();
-      rebuild();
-      recolor();
-      subscribe();
-    });
+    // Référentiel de la carte, réessayé si l'API répond en erreur
+    const json = async <T,>(path: string): Promise<T> => {
+      const r = await fetch(API_URL + path);
+      if (!r.ok) throw new Error(`${r.status} ${path}`);
+      return (await r.json()) as T;
+    };
+    void retry(
+      () =>
+        Promise.all([
+          api.lines(),
+          json<{ features: LineFeature[] }>('/lines.geojson'),
+          json<{ features: StationFeature[] }>('/stations.geojson'),
+        ]),
+      { isCancelled: () => disposed },
+    ).then(
+      ([lines, lg, sg]) => {
+        if (disposed) return;
+        linesRef.current = lines;
+        setLinesByName(new Map(lines.map((l) => [l.shortName, l])));
+        stationPointsRef.current = sg.features.map((f) => ({
+          id: f.properties.id,
+          name: f.properties.name,
+          lon: f.geometry.coordinates[0],
+          lat: f.geometry.coordinates[1],
+          lines: f.properties.lines,
+        }));
+        lineColors = new Map(lines.map((l) => [l.id, hexToRgba(l.color)]));
+        lineModes = new Map(lines.map((l) => [l.id, l.mode]));
+        linesGeo = lg;
+        stations = sg.features;
+        addLines();
+        rebuild();
+        recolor();
+        subscribe();
+      },
+      () => {
+        if (!disposed) setReferentialError(true);
+      },
+    );
 
     // Couleurs et épaisseurs par train : recalculées seulement quand un message arrive
     function recolor() {
@@ -759,6 +774,7 @@ export default function LiveMap() {
     map.once('load', subscribe);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
       worker.terminate();
       map.remove();
@@ -929,9 +945,11 @@ export default function LiveMap() {
     syncUrl();
   };
 
-  const statusText = status.connected
-    ? `${status.vehicles} trains${status.dataAgeS !== null ? ` · données il y a ${status.dataAgeS} s` : ''} · positions estimées`
-    : 'Connexion au temps réel…';
+  const statusText = referentialError
+    ? 'Lignes et gares indisponibles : rechargez la page'
+    : status.connected
+      ? `${status.vehicles} trains${status.dataAgeS !== null ? ` · données il y a ${status.dataAgeS} s` : ''} · positions estimées`
+      : 'Connexion au temps réel…';
 
   return (
     <div className="relative h-dvh w-full bg-bg">

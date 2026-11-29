@@ -184,6 +184,9 @@ services:
   db:
     # PostgreSQL 19 + PostGIS, construit sur l'image officielle (multi-architecture) : db/Dockerfile
     build: ./db
+    # Mémoire partagée : 64 Mo par défaut dans Docker, trop peu pour les requêtes parallèles
+    # sur le réseau complet (« could not resize shared memory segment »)
+    shm_size: 256mb
     environment:
       POSTGRES_USER: xlivemetro
       POSTGRES_PASSWORD: xlivemetro
@@ -202,6 +205,7 @@ services:
 - **Le nom du service est le nom d'hôte** : depuis `dev`, la base est `db:5432`.
 - **Identifiants de dev** (`xlivemetro` / `xlivemetro`) : ce ne sont pas des secrets.
 - **`healthcheck` + `depends_on`** : le poste de travail attend que la base soit prête.
+- **`shm_size: 256mb`** : PostgreSQL utilise la mémoire partagée pour ses requêtes parallèles ; avec les 64 Mo par défaut de Docker, les requêtes sur le réseau complet échouent (« No space left on device »).
 - Avant la première release, figez chaque image sur une version précise (`postgres:19.x` dans `db/Dockerfile`).
 
 ### db/Dockerfile
@@ -421,11 +425,12 @@ curl http://localhost:4100/health   # {"status":"ok","source":"replay","last_cyc
 
 ## Dépannage
 
-| Symptôme                        | Parade                                                                                                      |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Le conteneur ne démarre pas     | **F1** → **Dev Containers: Show Container Log**                                                             |
-| Conteneurs en conflit           | supprimez-les dans Docker Desktop, puis **Rebuild Container**                                               |
-| `Author identity unknown`       | configurez git sur votre machine, puis **Rebuild Container**                                                |
-| `Permission denied (publickey)` | sur votre machine, `ssh-add -l` doit lister votre clé ; sinon `ssh-add`                                     |
-| Carte sans véhicules            | `curl localhost:4100/health` : source, âge du dernier cycle ; en `prim`, vérifiez la clé et les quotas      |
-| Tout est cassé                  | `docker system prune -a --volumes` (supprime **toutes** les données Docker locales), puis redémarrez Docker |
+| Symptôme                        | Parade                                                                                                           |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Le conteneur ne démarre pas     | **F1** → **Dev Containers: Show Container Log**                                                                  |
+| Conteneurs en conflit           | supprimez-les dans Docker Desktop, puis **Rebuild Container**                                                    |
+| `Author identity unknown`       | configurez git sur votre machine, puis **Rebuild Container**                                                     |
+| `Permission denied (publickey)` | sur votre machine, `ssh-add -l` doit lister votre clé ; sinon `ssh-add`                                          |
+| Carte sans lignes, API en 500   | `could not resize shared memory segment` dans les journaux : `docker compose up -d db` pour appliquer `shm_size` |
+| Carte sans véhicules            | `curl localhost:4100/health` : source, âge du dernier cycle ; en `prim`, vérifiez la clé et les quotas           |
+| Tout est cassé                  | `docker system prune -a --volumes` (supprime **toutes** les données Docker locales), puis redémarrez Docker      |
