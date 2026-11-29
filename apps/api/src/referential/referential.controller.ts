@@ -3,10 +3,12 @@ import {
   gtfsId,
   journeyMode,
   journeyTime,
+  lineIds,
   optionalMode,
   searchQuery,
   stationPoints,
   tripKey,
+  withoutModes,
 } from '../common/validation.js';
 import { ReferentialService } from './referential.service.js';
 
@@ -68,7 +70,8 @@ export class ReferentialController {
 
   /**
    * Itinéraires : ?from=IDFM:71673~240&to=IDFM:71517[&at=<secondes Unix>][&by=arrive]
-   * (F12, F13, F20) ; at de maintenant − 1 h à 8 jours ; by=arrive : arriver avant at.
+   * (F12, F13, F20, F22) ; at de maintenant − 1 h à 8 jours ; by=arrive : arriver avant at ;
+   * without=tram : sans ce mode ; avoid=IDFM:… : lignes à éviter.
    */
   @Get('journeys')
   @Header('Cache-Control', 'no-store')
@@ -77,12 +80,15 @@ export class ReferentialController {
     @Query('to') to?: string,
     @Query('at') at?: string,
     @Query('by') by?: string,
+    @Query('without') without?: string,
+    @Query('avoid') avoid?: string,
   ) {
     return this.service.journeys(
       stationPoints(from),
       stationPoints(to),
       journeyTime(at),
       journeyMode(by),
+      { without: withoutModes(without), avoid: lineIds(avoid) },
     );
   }
 

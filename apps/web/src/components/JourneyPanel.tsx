@@ -1,13 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { api, type Journey, type Place, type Station, type StationWalk } from '@/lib/api';
+import {
+  api,
+  type Journey,
+  type Line,
+  type Place,
+  type Station,
+  type StationWalk,
+} from '@/lib/api';
 import { timeLabel } from '@/lib/format';
 import {
   extraMinutes,
   fareLabel,
   firstRide,
-  journeySummary,
+  byLeastWalk,
+  leaveIn,
   journeyTags,
   TAG_LABELS,
   type JourneyTag,
@@ -26,6 +34,7 @@ import {
   type When,
 } from '@/lib/when';
 import AddressPicker from './AddressPicker';
+import JourneyBar from './JourneyBar';
 import Button from './Button';
 import Chip from './Chip';
 import IconButton from './IconButton';
@@ -85,6 +94,16 @@ export default function JourneyPanel({
   const [when, setWhen] = useState<When>({ mode: 'now' });
   const [searchedWhen, setSearchedWhen] = useState<When>({ mode: 'now' });
   const whenRef = useRef<When>({ mode: 'now' });
+  // Filtres (F22, ADR 0027) : tri local, ou lignes exclues par le moteur
+  const [lessWalk, setLessWalk] = useState(false);
+  const [noTram, setNoTram] = useState(false);
+  const [avoid, setAvoid] = useState<Line[]>([]);
+  const [avoidOpen, setAvoidOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const pickMode = (mode: When['mode']) =>
     setWhen((w) =>
       mode === 'now'
@@ -136,6 +155,8 @@ export default function JourneyPanel({
         await api.journeys(origins, dest, {
           at,
           by: when.mode === 'arrive' ? 'arrive' : 'depart',
+          without: noTram ? ['tram'] : [],
+          avoid: avoid.map((l) => l.id),
         }),
       );
     } catch {
@@ -199,6 +220,28 @@ export default function JourneyPanel({
     autoRun.current = false;
     runRef.current();
   }, []);
+
+  // Filtre changé après une recherche : on relance avec les mêmes choix
+  const filtersKey = `${noTram}|${avoid.map((l) => l.id).join(',')}`;
+  const lastFilters = useRef(filtersKey);
+  useEffect(() => {
+    if (lastFilters.current === filtersKey) return;
+    lastFilters.current = filtersKey;
+    if (status === 'done' || status === 'error') runRef.current();
+  }, [filtersKey, status]);
+
+  const shown = (lessWalk ? byLeastWalk(journeys) : journeys).map((j) => ({
+    j,
+    i: journeys.indexOf(j),
+  }));
+  // Lignes proposées pour « éviter une ligne » : celles des itinéraires trouvés
+  const linesInResults = [
+    ...new Map(
+      [...journeys.flatMap((j) => j.legs.flatMap((l) => (l.line ? [l.line] : []))), ...avoid].map(
+        (l) => [l.id, l],
+      ),
+    ).values(),
+  ];
 
   const addressTarget: PlaceTarget | null =
     to.kind === 'address' && to.place ? { type: 'address', ...to.place } : null;
@@ -397,41 +440,97 @@ export default function JourneyPanel({
           <p className="font-mono text-sm font-semibold text-text-2">{whenLabel(searchedWhen)}</p>
         )}
         {journeys.length > 0 && (
-          <ul className="flex flex-col gap-2" aria-label="Itinéraires proposés">
-            {journeys.map((j, i) => (
-              <li key={j.depart + j.arrive + i}>
-                <button
-                  type="button"
-                  aria-pressed={i === selected}
-                  onClick={() => choose(i)}
-                  className={`flex w-full flex-col gap-1.5 rounded-[10px] border px-3 py-2.5 text-left ${i === selected ? 'border-accent bg-accent-soft' : 'border-border hover:bg-surface-2'}`}
+          <>
+            <div className="flex flex-col gap-2">
+              <div
+                role="group"
+                aria-label="Préférences"
+                className="flex gap-2 overflow-x-auto [scrollbar-width:none]"
+              >
+                <Chip pressed={lessWalk} onClick={() => setLessWalk(!lessWalk)}>
+                  Moins de marche
+                </Chip>
+                <Chip pressed={noTram} onClick={() => setNoTram(!noTram)}>
+                  Sans tram
+                </Chip>
+                <Chip
+                  pressed={avoid.length > 0 || avoidOpen}
+                  onClick={() => setAvoidOpen(!avoidOpen)}
                 >
-                  {tags[i].length > 0 && (
-                    <span className="flex flex-wrap gap-1">
-                      {tags[i].map((t) => (
-                        <Tag key={t} tone={TAG_TONES[t]}>
-                          {TAG_LABELS[t]}
-                        </Tag>
-                      ))}
+                  {avoid.length > 0 ? `Éviter (${avoid.length})` : 'Éviter une ligne'}
+                </Chip>
+              </div>
+              {avoidOpen && (
+                <div role="group" aria-label="Lignes à éviter" className="flex flex-wrap gap-2">
+                  {linesInResults.map((l) => {
+                    const on = avoid.some((a) => a.id === l.id);
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={`Éviter la ligne ${l.mode === 'metro' ? 'métro' : l.mode === 'rer' ? 'RER' : 'tram'} ${l.shortName}`}
+                        onClick={() =>
+                          setAvoid(on ? avoid.filter((a) => a.id !== l.id) : [...avoid, l])
+                        }
+                        className={`flex h-11 items-center gap-2 rounded-full px-3 text-[15px] font-semibold ${on ? 'bg-warm-soft text-warm-text line-through' : 'border border-border'}`}
+                      >
+                        <LineBadge line={l} size={24} />
+                        {on ? 'Évitée' : 'Éviter'}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <ul className="flex flex-col gap-2.5" aria-label="Itinéraires proposés">
+              {shown.map(({ j, i }) => (
+                <li key={j.depart + j.arrive + i}>
+                  <button
+                    type="button"
+                    aria-pressed={i === selected}
+                    onClick={() => choose(i)}
+                    className={`flex w-full flex-col gap-2.5 rounded-[18px] bg-surface-2 p-3.5 text-left ${i === selected ? 'shadow-[inset_0_0_0_2px_var(--accent)]' : ''}`}
+                  >
+                    {tags[i].length > 0 && (
+                      <span className="flex flex-wrap gap-1.5">
+                        {tags[i].map((t) => (
+                          <Tag key={t} tone={TAG_TONES[t]}>
+                            {TAG_LABELS[t]}
+                          </Tag>
+                        ))}
+                      </span>
+                    )}
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="font-mono text-base font-semibold">
+                        {timeLabel(j.depart)} → {timeLabel(j.arrive)}
+                      </span>
+                      <span className="font-mono text-2xl font-bold">
+                        {j.durationMin}
+                        <span className="text-[15px] text-muted"> min</span>
+                      </span>
                     </span>
-                  )}
-                  <span className="font-mono text-[13px] text-text">{journeySummary(j)}</span>
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-2">
-                    <span>{fareLabel(j.fare.amount)} (estimé)</span>
-                    <span>· {j.walkMin > 0 ? `${j.walkMin} min à pied` : 'sans marche'}</span>
-                    {extraMinutes(j, journeys) && <span>· {extraMinutes(j, journeys)}</span>}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-1">
-                    {j.legs
-                      .filter((l) => !l.walk && l.line)
-                      .map((l, k) => (
-                        <LineBadge key={k} line={l.line!} size={22} />
-                      ))}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <JourneyBar journey={j} />
+                    <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                      <span>
+                        Départ <b className="font-mono text-accent-text">{leaveIn(j, now)}</b>
+                        {j.next.length > 0 && (
+                          <span className="text-muted">
+                            {' '}
+                            · puis {j.next.map((n) => timeLabel(n)).join(', ')}
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono font-semibold text-text-2">
+                        {extraMinutes(j, journeys) && `${extraMinutes(j, journeys)} · `}
+                        {fareLabel(j.fare.amount)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
 
         {current && (

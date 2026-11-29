@@ -143,6 +143,16 @@ describe('API (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/journeys?from=${CDG.id}&to=${DEFENSE.id}&by=plus-tard`)
       .expect(400);
+    // Filtres : sans RER et ligne 1 évitée → lignes exclues transmises au moteur
+    const res2 = await request(app.getHttpServer())
+      .get(`/journeys?from=${CDG.id}&to=${DEFENSE.id}&without=rer&avoid=${M1.id}`)
+      .expect(200);
+    const sent = new URLSearchParams(realtime.paths.at(-1)!.split('?')[1]);
+    expect(sent.get('exclude')?.split(',').sort()).toEqual([M1.id, RERA.id].sort());
+    expect(res2.body[0].next).toEqual([]);
+    await request(app.getHttpServer())
+      .get(`/journeys?from=${CDG.id}&to=${DEFENSE.id}&avoid=IDFM:inconnue`)
+      .expect(404);
   });
 
   it('une erreur ne se met jamais en cache', async () => {

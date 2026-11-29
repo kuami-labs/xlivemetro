@@ -27,11 +27,12 @@ type Network struct {
 	patterns  []pattern
 	byStop    map[string][]stopRef
 	transfers map[string][]ref.Hop
+	byTrip    map[string]int // parcours de chaque course, par clé (prochains départs, F22)
 }
 
 // NewNetwork prépare le réseau à partir du référentiel.
 func NewNetwork(r *ref.Ref) *Network {
-	n := &Network{ref: r, byStop: map[string][]stopRef{}, transfers: r.Transfers}
+	n := &Network{ref: r, byStop: map[string][]stopRef{}, transfers: r.Transfers, byTrip: map[string]int{}}
 	index := map[string]int{}
 	for _, t := range r.Trips {
 		var key strings.Builder
@@ -51,6 +52,7 @@ func NewNetwork(r *ref.Ref) *Network {
 			n.patterns = append(n.patterns, pattern{route: t.RouteID, stops: stops})
 		}
 		n.patterns[i].trips = append(n.patterns[i].trips, t)
+		n.byTrip[t.Key] = i
 	}
 	for i := range n.patterns {
 		p := &n.patterns[i]

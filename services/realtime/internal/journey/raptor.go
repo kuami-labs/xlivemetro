@@ -50,6 +50,8 @@ type Journey struct {
 	WalkEnd   int64 `json:"walk_end"`
 	Transfers int   `json:"transfers"`
 	Legs      []Leg `json:"legs"`
+	// Prochains départs du premier train, même ligne et même sens, à la gare de montée (F22)
+	Next []int64 `json:"next,omitempty"`
 }
 
 // Temps minimal pour changer de train sur le même quai.

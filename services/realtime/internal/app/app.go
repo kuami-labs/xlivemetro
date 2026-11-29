@@ -316,14 +316,21 @@ func (a *App) Routes() http.Handler {
 			}
 			at = time.Unix(sec, 0)
 		}
+		exclude, err := parseRoutes(q.Get("exclude"))
+		if err != nil {
+			http.Error(w, "paramètre exclude invalide", http.StatusBadRequest)
+			return
+		}
 		times := func(t *ref.Trip) ([]int64, []int64, bool) { return a.engine.TripTimes(t, now) }
 		net := a.networkFor(at)
+		req := journey.Request{From: from, To: to, Depart: at, ExcludeRoutes: exclude}
 		var js []journey.Journey
 		if by == "arrive" {
-			js = net.ArriveBy(journey.Request{From: from, To: to, Depart: at}, at.Unix(), times)
+			js = net.ArriveBy(req, at.Unix(), times)
 		} else {
-			js = net.Alternatives(journey.Request{From: from, To: to, Depart: at}, times)
+			js = net.Alternatives(req, times)
 		}
+		net.NextDepartures(js, times, 2)
 		if js == nil {
 			js = []journey.Journey{}
 		}
@@ -344,6 +351,25 @@ func (a *App) Routes() http.Handler {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// parseRoutes lit « IDFM:C01742,IDFM:C01371 » : lignes à ne pas emprunter (60 au plus, ADR 0027).
+func parseRoutes(v string) (map[string]bool, error) {
+	if v == "" {
+		return nil, nil
+	}
+	parts := strings.Split(v, ",")
+	if len(parts) > 60 {
+		return nil, errors.New("trop de lignes")
+	}
+	out := make(map[string]bool, len(parts))
+	for _, p := range parts {
+		if !strings.HasPrefix(p, "IDFM:") || len(p) > 50 {
+			return nil, errors.New("ligne invalide")
+		}
+		out[p] = true
+	}
+	return out, nil
 }
 
 // parsePoints lit « arrêt~secondes,arrêt~secondes » (20 points au plus, marche ≤ 1 h).

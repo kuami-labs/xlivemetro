@@ -94,6 +94,8 @@ export interface Journey {
   fare: { amount: number; currency: 'EUR'; tickets: string[] };
   transfers: number;
   legs: JourneyLeg[];
+  /** Départs suivants du premier train, même ligne et même sens (F22) */
+  next: string[];
 }
 
 /** Une gare avec un temps de marche (secondes) : seul ce qui part au serveur (PRD). */
@@ -124,14 +126,15 @@ export const api = {
   journeys: (
     from: StationWalk[],
     to: StationWalk[],
-    opts: { at?: number; by?: 'depart' | 'arrive' } = {},
+    opts: { at?: number; by?: 'depart' | 'arrive'; without?: Mode[]; avoid?: string[] } = {},
   ) => {
     const enc = (ps: StationWalk[]) => ps.map((p) => `${p.id}~${Math.round(p.walkSec)}`).join(',');
-    const when =
-      opts.at !== undefined ? `&at=${opts.at}${opts.by === 'arrive' ? '&by=arrive' : ''}` : '';
-    return get<Journey[]>(
-      `/journeys?from=${encodeURIComponent(enc(from))}&to=${encodeURIComponent(enc(to))}${when}`,
-    );
+    const q = new URLSearchParams({ from: enc(from), to: enc(to) });
+    if (opts.at !== undefined) q.set('at', String(opts.at));
+    if (opts.at !== undefined && opts.by === 'arrive') q.set('by', 'arrive');
+    if (opts.without?.length) q.set('without', opts.without.join(','));
+    if (opts.avoid?.length) q.set('avoid', opts.avoid.join(','));
+    return get<Journey[]>(`/journeys?${q}`);
   },
   /** Le texte saisi part au service d'adresses de l'État, via notre API (ADR 0020) */
   geocode: (q: string) => get<Place[]>(`/geocode?q=${encodeURIComponent(q)}`),

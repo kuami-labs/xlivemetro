@@ -4,10 +4,12 @@ import {
   gtfsId,
   journeyMode,
   journeyTime,
+  lineIds,
   optionalMode,
   searchQuery,
   stationPoints,
   tripKey,
+  withoutModes,
 } from './validation.js';
 
 describe('validation', () => {
@@ -72,5 +74,19 @@ describe('validation', () => {
     expect(journeyMode(undefined)).toBe('depart');
     expect(journeyMode('arrive')).toBe('arrive');
     expect(() => journeyMode('plus-tard')).toThrow(BadRequestException);
+  });
+
+  it('valide les filtres d’itinéraire', () => {
+    expect(withoutModes('tram')).toEqual(['tram']);
+    expect(withoutModes('tram,tram')).toEqual(['tram']);
+    expect(withoutModes(undefined)).toEqual([]);
+    for (const bad of ['bus', 'metro,rer,tram']) {
+      expect(() => withoutModes(bad)).toThrow(BadRequestException);
+    }
+    expect(lineIds('IDFM:C01742')).toEqual(['IDFM:C01742']);
+    expect(() => lineIds('C01742')).toThrow(BadRequestException);
+    expect(() => lineIds(Array.from({ length: 11 }, (_, i) => `IDFM:L${i}`).join(','))).toThrow(
+      BadRequestException,
+    );
   });
 });

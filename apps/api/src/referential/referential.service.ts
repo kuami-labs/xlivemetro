@@ -30,6 +30,7 @@ interface RealtimeJourney {
   walk_start: number;
   walk_end: number;
   transfers: number;
+  next?: number[];
   legs: {
     walk: boolean;
     trip_id?: string;
@@ -265,8 +266,17 @@ export class ReferentialService {
     to: { id: string; walkSec: number }[],
     at?: number,
     by: 'depart' | 'arrive' = 'depart',
+    filters: { without?: Mode[]; avoid?: string[] } = {},
   ) {
     const { stations, lines, byQuay } = await this.load();
+    // Filtres (F22, ADR 0027) : modes sans et lignes à éviter, traduits en lignes exclues
+    const exclude = new Set(filters.avoid ?? []);
+    for (const id of exclude) {
+      if (!lines.has(id)) throw new NotFoundException(`ligne inconnue : ${id}`);
+    }
+    for (const l of lines.values()) {
+      if (filters.without?.includes(l.mode)) exclude.add(l.id);
+    }
     const quays = (points: { id: string; walkSec: number }[]) =>
       points.flatMap((p) => {
         const s = stations.get(p.id);
@@ -276,6 +286,7 @@ export class ReferentialService {
     const qs = new URLSearchParams({ from: quays(from).join(','), to: quays(to).join(',') });
     if (at !== undefined) qs.set('at', String(at));
     if (by === 'arrive') qs.set('by', 'arrive');
+    if (exclude.size > 0) qs.set('exclude', [...exclude].join(','));
     const js = (await this.realtime.get<RealtimeJourney[]>(`/journeys?${qs}`)) ?? [];
     const station = (quay: string) => {
       const s = byQuay.get(quay);
@@ -285,6 +296,8 @@ export class ReferentialService {
       ...summary(j, lines, byQuay),
       depart: iso(j.depart),
       arrive: iso(j.arrive),
+      // Départs suivants du premier train, même ligne et même sens (F22)
+      next: (j.next ?? []).map(iso),
       durationMin: Math.round((j.arrive - j.depart) / 60),
       walkStartMin: Math.round(j.walk_start / 60),
       walkEndMin: Math.round(j.walk_end / 60),
