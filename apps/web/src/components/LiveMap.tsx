@@ -22,8 +22,8 @@ import {
   type PlaceTarget,
   type Places,
 } from '@/lib/places';
-import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
-import { journeyBounds } from '@/lib/journeyFormat';
+import { geolocationMessage, nearbyStations, type StationPoint } from '@xlivemetro/shared';
+import { journeyBounds } from '@xlivemetro/shared';
 import { loadGuidance, saveGuidance, type SavedGuidance } from '@/lib/guidance';
 import { loadTrip, saveTrip } from '@/lib/trip';
 import { MAP_THEMES } from '@/lib/mapTheme';

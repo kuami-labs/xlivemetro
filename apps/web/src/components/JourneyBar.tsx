@@ -1,5 +1,5 @@
 import type { Journey } from '@/lib/api';
-import { journeySegments } from '@/lib/journeyFormat';
+import { journeySegments } from '@xlivemetro/shared';
 
 const WALK = (
   <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true">

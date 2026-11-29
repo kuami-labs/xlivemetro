@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, type Disruption, type Line, type Mode } from '@/lib/api';
-import { timeLabel } from '@/lib/format';
+import { timeLabel } from '@xlivemetro/shared';
 import Chip from './Chip';
 import LineBadge from './LineBadge';
 import Panel from './Panel';

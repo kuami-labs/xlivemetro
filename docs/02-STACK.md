@@ -30,7 +30,7 @@ xlivemetro/
 ├── services/
 │   └── realtime/     # Go : ingestion PRIM, positions, WebSocket, enregistreur/rejeu
 ├── packages/
-│   ├── shared/       # types et DTO partagés (TS)
+│   ├── shared/       # logique métier et types partagés, sans DOM (ADR 0023)
 │   ├── proto/        # schéma .proto des messages temps réel → code Go et TS générés
 │   └── db/           # schéma Prisma, migrations, import GTFS
 ├── fixtures/

@@ -19,6 +19,7 @@
     "@luma.gl/shadertools": "~9.4.2",
     "@math.gl/web-mercator": "^4.1.1",
     "@xlivemetro/proto": "workspace:*",
+    "@xlivemetro/shared": "workspace:*",
     "maplibre-gl": "^6.19.0",
     "next": "16.4.6",
     "react": "19.3.1",

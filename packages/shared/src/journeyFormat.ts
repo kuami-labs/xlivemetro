@@ -1,4 +1,4 @@
-import type { Journey } from './api';
+import type { Journey } from './types.js';
 
 /** « 14:05 → 14:32 · 27 min · 1 correspondance » */
 export function journeySummary(j: Journey): string {

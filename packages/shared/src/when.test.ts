@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, nextQuarter, parseTime, shift, whenLabel, whenUnix } from './when';
+import { dayLabel, nextQuarter, parseTime, shift, whenLabel, whenUnix } from './when.js';
 
 const NOW = new Date(2026, 11, 8, 7, 52); // mardi 8 décembre 2026, 07:52
 
