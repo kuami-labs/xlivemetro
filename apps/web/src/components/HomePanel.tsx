@@ -10,6 +10,7 @@ import {
   type NearbyStation,
   type StationPoint,
 } from '@/lib/nearby';
+import { placeName, type PlaceSlot, type PlaceTarget, type Places } from '@/lib/places';
 import LineBadge from './LineBadge';
 import Panel from './Panel';
 
@@ -17,7 +18,7 @@ type Near =
   | { status: 'idle' }
   | { status: 'locating' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; station: NearbyStation | null };
+  | { status: 'ready'; stations: NearbyStation[]; station: NearbyStation | null };
 
 /**
  * Accueil (F19, ADR 0024) : « Où allez-vous ? », heure de départ, gares favorites, état du
@@ -26,6 +27,9 @@ type Near =
  */
 export default function HomePanel({
   favorites,
+  places,
+  onPlace,
+  onEditSlot,
   lines,
   stationPoints,
   onSearch,
@@ -33,6 +37,10 @@ export default function HomePanel({
   onPosition,
 }: {
   favorites: Favorite[];
+  places: Places;
+  /** Itinéraire vers un lieu enregistré (F21) */
+  onPlace: (t: PlaceTarget) => void;
+  onEditSlot: (slot: PlaceSlot) => void;
   lines: Map<string, Line>;
   stationPoints: () => StationPoint[];
   onSearch: () => void;
@@ -43,6 +51,7 @@ export default function HomePanel({
   const [departures, setDepartures] = useState<Departure[] | null>(null);
   const [disruptions, setDisruptions] = useState<Disruption[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [durations, setDurations] = useState<Partial<Record<PlaceSlot, number>>>({});
 
   const locate = useCallback(() => {
     if (!('geolocation' in navigator)) {
@@ -54,7 +63,8 @@ export default function HomePanel({
       (pos) => {
         const { latitude: lat, longitude: lon, accuracy } = pos.coords;
         onPosition({ lat, lon, accuracy });
-        setNear({ status: 'ready', station: nearbyStations(stationPoints(), lat, lon)[0] ?? null });
+        const stations = nearbyStations(stationPoints(), lat, lon);
+        setNear({ status: 'ready', stations, station: stations[0] ?? null });
       },
       (err) => {
         onPosition(null);
@@ -115,6 +125,42 @@ export default function HomePanel({
     };
   }, [stationId]);
 
+  // Durée vers Maison et Travail, seulement si la position est déjà connue : seuls des
+  // identifiants de gares et des temps de marche partent au serveur (PRD)
+  const originsKey =
+    near.status === 'ready' ? near.stations.map((s) => `${s.id}~${s.walkMin}`).join(',') : '';
+  const { home, work } = places;
+  useEffect(() => {
+    if (!originsKey) return;
+    let active = true;
+    const origins = originsKey.split(',').map((o) => {
+      const [id, min] = o.split('~');
+      return { id, walkSec: Number(min) * 60 };
+    });
+    const targets = (t: PlaceTarget) =>
+      t.type === 'station'
+        ? [{ id: t.id, walkSec: 0 }]
+        : nearbyStations(stationPoints(), t.lat, t.lon).map((s) => ({
+            id: s.id,
+            walkSec: s.walkMin * 60,
+          }));
+    for (const [slot, t] of [
+      ['home', home],
+      ['work', work],
+    ] as const) {
+      if (!t) continue;
+      const dest = targets(t);
+      if (dest.length === 0) continue;
+      api.journeys(origins, dest).then(
+        (js) => active && js[0] && setDurations((d) => ({ ...d, [slot]: js[0].durationMin })),
+        () => {},
+      );
+    }
+    return () => {
+      active = false;
+    };
+  }, [originsKey, home, work, stationPoints]);
+
   const disrupted = disruptions
     ? [...new Map(disruptions.flatMap((d) => d.lines).map((l) => [l.id, l])).values()]
     : [];
@@ -161,31 +207,109 @@ export default function HomePanel({
           </button>
         </div>
 
-        {/* Gares favorites */}
-        {favorites.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h2 className="label-caps">Vos gares</h2>
-            <ul className="flex gap-2 overflow-x-auto pb-1">
+        {/* Lieux : Maison, Travail, favoris (F21) */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <h2 className="label-caps">Vos lieux</h2>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['home', 'Maison', home],
+                ['work', 'Travail', work],
+              ] as const
+            ).map(([slot, name, t]) =>
+              t ? (
+                <div key={slot} className="flex items-center rounded-[16px] bg-accent-soft">
+                  <button
+                    type="button"
+                    onClick={() => onPlace(t)}
+                    className="flex h-[60px] min-w-0 flex-1 items-center gap-3 pl-3.5 text-left"
+                  >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-accent text-on-accent">
+                      {slot === 'home' ? <HomeIcon /> : <WorkIcon />}
+                    </span>
+                    <span className="flex min-w-0 flex-col leading-tight">
+                      <span className="text-base font-bold">{name}</span>
+                      <span className="truncate font-mono text-sm text-accent-text">
+                        {durations[slot] !== undefined ? `${durations[slot]} min` : 'Y aller'}
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEditSlot(slot)}
+                    aria-label={`Modifier ${name} (${placeName(t)})`}
+                    className="flex size-11 shrink-0 items-center justify-center text-muted hover:text-text"
+                  >
+                    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+                      <path
+                        d="M4 14.5V16h1.5L14 7.5 12.5 6zM13.5 5l1.5 1.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => onEditSlot(slot)}
+                  className="flex h-[60px] items-center gap-3 rounded-[16px] border-[1.5px] border-dashed border-border px-3.5 text-left"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface-2 text-muted">
+                    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+                      <path
+                        d="M10 4v12M4 10h12"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>
+                  <span className="flex flex-col leading-tight">
+                    <span className="text-base font-bold">{name}</span>
+                    <span className="text-sm text-muted">Ajouter</span>
+                  </span>
+                </button>
+              ),
+            )}
+          </div>
+          {(favorites.length > 0 || places.saved.length > 0) && (
+            <ul
+              className="flex gap-2 overflow-x-auto pb-1"
+              aria-label="Gares et adresses favorites"
+            >
               {favorites.map((f) => (
                 <li key={f.id}>
                   <button
                     type="button"
                     onClick={() => onStation(f.id)}
-                    className="flex h-12 items-center gap-2 rounded-[14px] bg-surface-2 px-4 text-[15px] font-semibold whitespace-nowrap"
+                    className="flex h-11 items-center gap-2 rounded-full bg-surface-2 px-4 text-[15px] font-semibold whitespace-nowrap"
                   >
-                    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
-                      <path
-                        d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3 5.4 16.8l.9-5.2L2.5 8l5.2-.7z"
-                        fill="var(--accent)"
-                      />
-                    </svg>
+                    <StarIcon />
                     {f.name}
                   </button>
                 </li>
               ))}
+              {places.saved.map((t) => (
+                <li key={placeName(t)}>
+                  <button
+                    type="button"
+                    onClick={() => onPlace(t)}
+                    className="flex h-11 max-w-[240px] items-center gap-2 rounded-full bg-surface-2 px-4 text-[15px] font-semibold"
+                  >
+                    <StarIcon />
+                    <span className="truncate">{placeName(t)}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* État du réseau */}
         {disruptions && (
@@ -288,5 +412,48 @@ export default function HomePanel({
         </div>
       </div>
     </Panel>
+  );
+}
+
+function HomeIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      <path
+        d="M3.5 9.5 L10 4 L16.5 9.5 V16 H3.5 Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function WorkIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      <rect
+        x="3"
+        y="6.5"
+        width="14"
+        height="10"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+      />
+      <path d="M7.5 6.5V4.5h5v2" fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function StarIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+      <path
+        d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3 5.4 16.8l.9-5.2L2.5 8l5.2-.7z"
+        fill="var(--accent)"
+      />
+    </svg>
   );
 }

@@ -13,6 +13,14 @@ import { hexToRgba, type RGBA } from '@/lib/colors';
 import { ATTRIBUTION, API_URL, INITIAL_VIEW, REALTIME_URL } from '@/lib/config';
 import { retry } from '@/lib/retry';
 import { loadFavorites, type Favorite } from '@/lib/favorites';
+import {
+  loadPlaces,
+  setSlot,
+  toggleSaved,
+  type PlaceSlot,
+  type PlaceTarget,
+  type Places,
+} from '@/lib/places';
 import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
 import { journeyBounds } from '@/lib/journeyFormat';
 import { loadTrip, saveTrip } from '@/lib/trip';
@@ -44,6 +52,7 @@ import RepresentationPicker from './RepresentationPicker';
 import SearchBox from './SearchBox';
 import HomePanel from './HomePanel';
 import JourneyPanel from './JourneyPanel';
+import PlaceEditor from './PlaceEditor';
 import NearbyPanel, { type NearbyState } from './NearbyPanel';
 import StationPanel from './StationPanel';
 import TripPanel from './TripPanel';
@@ -183,6 +192,10 @@ export default function LiveMap() {
   const [zoom, setZoom] = useState(INITIAL_VIEW.zoom);
   const [nearby, setNearby] = useState<NearbyState | null>(null);
   const [journeyOpen, setJourneyOpen] = useState(false);
+  // Destination d'un lieu enregistré et clé de remontage du panneau d'itinéraire (F21)
+  const [journeyTo, setJourneyTo] = useState<{ target?: PlaceTarget; key: number }>({ key: 0 });
+  const [places, setPlaces] = useState<Places>(() => loadPlaces());
+  const [editingSlot, setEditingSlot] = useState<PlaceSlot | null>(null);
   const [referentialError, setReferentialError] = useState(false);
   const [linesByName, setLinesByName] = useState<Map<string, Line>>(new Map());
 
@@ -907,8 +920,23 @@ export default function LiveMap() {
     if (journeyOpen) return closeJourney();
     setNearby(null);
     select(null);
+    setJourneyTo((j) => ({ key: j.key + 1 }));
     setJourneyOpen(true);
     syncUrl();
+  };
+
+  // Lieu enregistré : itinéraire depuis ma position, calculé tout de suite (F21)
+  const journeyToPlace = (target: PlaceTarget) => {
+    setNearby(null);
+    select(null);
+    setJourneyTo((j) => ({ target, key: j.key + 1 }));
+    setJourneyOpen(true);
+    syncUrl();
+  };
+
+  const saveSlot = (slot: PlaceSlot, target: PlaceTarget | null) => {
+    setPlaces(setSlot(slot, target));
+    setEditingSlot(null);
   };
 
   const previewJourney = (j: Journey | null, destination: Place | null) => {
@@ -1048,9 +1076,12 @@ export default function LiveMap() {
         onNorth={() => mapRef.current?.easeTo({ bearing: 0 })}
       />
 
-      {!journeyOpen && !selection && !nearby && (
+      {!journeyOpen && !selection && !nearby && !editingSlot && (
         <HomePanel
           favorites={favorites}
+          places={places}
+          onPlace={journeyToPlace}
+          onEditSlot={setEditingSlot}
           lines={linesByName}
           stationPoints={stationPointsGetter}
           onSearch={openJourney}
@@ -1058,8 +1089,20 @@ export default function LiveMap() {
           onPosition={showPosition}
         />
       )}
+      {editingSlot && !journeyOpen && !selection && (
+        <PlaceEditor
+          slot={editingSlot}
+          current={places[editingSlot]}
+          onSave={(t) => saveSlot(editingSlot, t)}
+          onClose={() => setEditingSlot(null)}
+        />
+      )}
       {journeyOpen && !selection && (
         <JourneyPanel
+          key={journeyTo.key}
+          initialTo={journeyTo.target}
+          places={places}
+          onToggleSaved={(t) => setPlaces(toggleSaved(t))}
           stationPoints={() => stationPointsRef.current}
           onPreview={previewJourney}
           onBoard={boardFromJourney}
