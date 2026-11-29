@@ -1,15 +1,8 @@
 import { API_URL } from './config';
 
-export type Mode = 'metro' | 'rer' | 'tram';
-
-export interface Line {
-  id: string;
-  shortName: string;
-  longName: string;
-  mode: Mode;
-  color: string;
-  textColor: string;
-}
+export type { Journey, JourneyLeg, Line, Place, StationWalk } from '@xlivemetro/shared';
+export type { Mode } from '@xlivemetro/shared';
+import type { Journey, Line, Mode, Place, StationWalk } from '@xlivemetro/shared';
 
 export interface Station {
   id: string;
@@ -66,49 +59,6 @@ export interface TripDetail {
     expected: string;
     delaySeconds: number;
   }[];
-}
-
-export interface JourneyLeg {
-  walk: boolean;
-  tripId: string | null;
-  line: Line | null;
-  headsign: string | null;
-  from: { id: string | null; name: string };
-  to: { id: string | null; name: string };
-  departure: string;
-  arrival: string;
-  stops: number;
-  theoretical: boolean;
-  path: [number, number][];
-}
-
-export interface Journey {
-  depart: string;
-  arrive: string;
-  durationMin: number;
-  walkStartMin: number;
-  walkEndMin: number;
-  /** Marche totale : départ, correspondances, arrivée */
-  walkMin: number;
-  /** Prix estimé en tickets à l'unité, plein tarif (ADR 0019) */
-  fare: { amount: number; currency: 'EUR'; tickets: string[] };
-  transfers: number;
-  legs: JourneyLeg[];
-  /** Départs suivants du premier train, même ligne et même sens (F22) */
-  next: string[];
-}
-
-/** Une gare avec un temps de marche (secondes) : seul ce qui part au serveur (PRD). */
-export interface StationWalk {
-  id: string;
-  walkSec: number;
-}
-
-/** Adresse géocodée (F17) */
-export interface Place {
-  label: string;
-  lat: number;
-  lon: number;
 }
 
 async function get<T>(path: string): Promise<T> {

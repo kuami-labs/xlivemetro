@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Departure, type Disruption, type Line } from '@/lib/api';
 import type { Favorite } from '@/lib/favorites';
-import { delayLabel, waitLabel } from '@/lib/format';
+import { delayLabel, waitLabel } from '@xlivemetro/shared';
 import {
   geolocationMessage,
   nearbyStations,
   type NearbyStation,
   type StationPoint,
-} from '@/lib/nearby';
+} from '@xlivemetro/shared';
 import { placeName, type PlaceSlot, type PlaceTarget, type Places } from '@/lib/places';
 import LineBadge from './LineBadge';
 import Panel from './Panel';

@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { Journey, JourneyLeg } from './api';
-import {
-  guidanceSteps,
-  loadGuidance,
-  minutesLeft,
-  saveGuidance,
-  stepAt,
-  stepProgress,
-  stepText,
-} from './guidance';
+import type { Journey, JourneyLeg } from '@xlivemetro/shared';
+import { loadGuidance, saveGuidance } from './guidance';
 
 const T = (hm: string) => `2026-12-01T${hm}:00Z`;
-const ms = (hm: string) => Date.parse(T(hm));
 const M1 = {
   id: 'IDFM:C01371',
   shortName: '1',
@@ -48,25 +39,7 @@ const J: Journey = {
   legs: [ride('Nation', 'Étoile', '08:06', '08:25')],
 };
 
-describe('guidage', () => {
-  it('découpe l’itinéraire en étapes', () => {
-    const steps = guidanceSteps(J, '20 Av. de Ségur');
-    expect(steps.map((s) => s.kind)).toEqual(['walk', 'wait', 'ride', 'walk', 'arrive']);
-    expect(stepText(steps[0])).toBe('Marchez jusqu’à Nation');
-    expect(stepText(steps[1])).toBe('Attendez le métro 1 vers La Défense à Nation');
-    expect(stepText(steps[2])).toBe('Descendez à Étoile');
-  });
-
-  it('trouve l’étape en cours selon l’heure', () => {
-    const steps = guidanceSteps(J, 'Ségur');
-    expect(stepAt(steps, ms('08:02'))).toBe(0);
-    expect(stepAt(steps, ms('08:05'))).toBe(1);
-    expect(stepAt(steps, ms('08:10'))).toBe(2);
-    expect(stepAt(steps, ms('08:40'))).toBe(4);
-    expect(minutesLeft(steps[2], ms('08:10'))).toBe(15);
-    expect(stepProgress(steps[2], ms('08:15'))).toBeCloseTo(9 / 19);
-  });
-
+describe('guidage gardé dans l’onglet', () => {
   it('garde le guidage dans l’onglet', () => {
     const m = new Map<string, string>();
     const s = {

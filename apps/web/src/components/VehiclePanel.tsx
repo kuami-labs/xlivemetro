@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { api, type VehicleDetail } from '@/lib/api';
-import { delayLabel, timeLabel } from '@/lib/format';
+import { delayLabel, timeLabel } from '@xlivemetro/shared';
 import LineBadge from './LineBadge';
 import Panel from './Panel';
 

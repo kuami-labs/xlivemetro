@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Journey, JourneyLeg } from './api';
+import type { Journey, JourneyLeg } from './types.js';
 import {
   byLeastWalk,
   journeySegments,
@@ -10,7 +10,7 @@ import {
   journeyBounds,
   journeySummary,
   journeyTags,
-} from './journeyFormat';
+} from './journeyFormat.js';
 
 const leg = (
   walk: boolean,

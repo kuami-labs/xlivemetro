@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, type Departure, type Disruption, type Station } from '@/lib/api';
 import { loadFavorites, toggleFavorite } from '@/lib/favorites';
-import { delayLabel, waitLabel } from '@/lib/format';
+import { delayLabel, waitLabel } from '@xlivemetro/shared';
 import IconButton from './IconButton';
 import LineBadge from './LineBadge';
 import Panel from './Panel';

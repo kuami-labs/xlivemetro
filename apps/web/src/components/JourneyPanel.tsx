@@ -9,7 +9,7 @@ import {
   type Station,
   type StationWalk,
 } from '@/lib/api';
-import { timeLabel } from '@/lib/format';
+import { timeLabel } from '@xlivemetro/shared';
 import {
   extraMinutes,
   fareLabel,
@@ -19,8 +19,8 @@ import {
   journeyTags,
   TAG_LABELS,
   type JourneyTag,
-} from '@/lib/journeyFormat';
-import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
+} from '@xlivemetro/shared';
+import { geolocationMessage, nearbyStations, type StationPoint } from '@xlivemetro/shared';
 import { isSaved, type PlaceTarget, type Places } from '@/lib/places';
 import {
   dayLabel,
@@ -32,7 +32,7 @@ import {
   whenLabel,
   whenUnix,
   type When,
-} from '@/lib/when';
+} from '@xlivemetro/shared';
 import AddressPicker from './AddressPicker';
 import JourneyBar from './JourneyBar';
 import Button from './Button';
