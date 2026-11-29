@@ -33,6 +33,7 @@ export default function HomePanel({
   lines,
   stationPoints,
   onSearch,
+  onNetwork,
   onStation,
   onPosition,
 }: {
@@ -44,6 +45,8 @@ export default function HomePanel({
   lines: Map<string, Line>;
   stationPoints: () => StationPoint[];
   onSearch: () => void;
+  /** État du réseau (F24) */
+  onNetwork: () => void;
   onStation: (id: string) => void;
   onPosition: (p: { lat: number; lon: number; accuracy: number } | null) => void;
 }) {
@@ -313,8 +316,10 @@ export default function HomePanel({
 
         {/* État du réseau */}
         {disruptions && (
-          <div
-            className={`flex min-h-[52px] items-center gap-2.5 rounded-[16px] px-4 py-2 ${disrupted.length ? 'bg-warm-soft' : 'bg-ok-soft'}`}
+          <button
+            type="button"
+            onClick={onNetwork}
+            className={`flex min-h-[52px] items-center gap-2.5 rounded-[16px] px-4 py-2 text-left ${disrupted.length ? 'bg-warm-soft' : 'bg-ok-soft'}`}
           >
             <span
               className={`size-2.5 shrink-0 rounded-full ${disrupted.length ? 'bg-warm' : 'bg-ok'}`}
@@ -332,7 +337,8 @@ export default function HomePanel({
                 <LineBadge key={l.id} line={l} size={24} />
               ))}
             </span>
-          </div>
+            <span className="ml-auto text-sm text-muted">Voir</span>
+          </button>
         )}
 
         {/* À proximité */}

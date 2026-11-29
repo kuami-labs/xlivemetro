@@ -53,6 +53,7 @@ import RepresentationPicker from './RepresentationPicker';
 import SearchBox from './SearchBox';
 import GuidancePanel from './GuidancePanel';
 import HomePanel from './HomePanel';
+import NetworkPanel from './NetworkPanel';
 import JourneyPanel from './JourneyPanel';
 import PlaceEditor from './PlaceEditor';
 import NearbyPanel, { type NearbyState } from './NearbyPanel';
@@ -206,6 +207,7 @@ export default function LiveMap() {
   const [journeyTo, setJourneyTo] = useState<{ target?: PlaceTarget; key: number }>({ key: 0 });
   const [places, setPlaces] = useState<Places>(() => loadPlaces());
   const [editingSlot, setEditingSlot] = useState<PlaceSlot | null>(null);
+  const [networkOpen, setNetworkOpen] = useState(false);
   const [referentialError, setReferentialError] = useState(false);
   const [linesByName, setLinesByName] = useState<Map<string, Line>>(new Map());
 
@@ -1105,7 +1107,10 @@ export default function LiveMap() {
       {guidance && !journeyOpen && !selection && (
         <GuidancePanel guidance={guidance} onEnd={endGuidance} />
       )}
-      {!guidance && !journeyOpen && !selection && !nearby && !editingSlot && (
+      {networkOpen && !guidance && !journeyOpen && !selection && (
+        <NetworkPanel lines={[...linesByName.values()]} onClose={() => setNetworkOpen(false)} />
+      )}
+      {!networkOpen && !guidance && !journeyOpen && !selection && !nearby && !editingSlot && (
         <HomePanel
           favorites={favorites}
           places={places}
@@ -1114,6 +1119,7 @@ export default function LiveMap() {
           lines={linesByName}
           stationPoints={stationPointsGetter}
           onSearch={openJourney}
+          onNetwork={() => setNetworkOpen(true)}
           onStation={goToStation}
           onPosition={showPosition}
         />
