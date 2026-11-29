@@ -121,10 +121,16 @@ export const api = {
   departures: (id: string) => get<Departure[]>(`/stations/${encodeURIComponent(id)}/departures`),
   search: (q: string) => get<Station[]>(`/stations/search?q=${encodeURIComponent(q)}`),
   trip: (id: string) => get<TripDetail>(`/trips/${encodeURIComponent(id)}`),
-  journeys: (from: StationWalk[], to: StationWalk[]) => {
+  journeys: (
+    from: StationWalk[],
+    to: StationWalk[],
+    opts: { at?: number; by?: 'depart' | 'arrive' } = {},
+  ) => {
     const enc = (ps: StationWalk[]) => ps.map((p) => `${p.id}~${Math.round(p.walkSec)}`).join(',');
+    const when =
+      opts.at !== undefined ? `&at=${opts.at}${opts.by === 'arrive' ? '&by=arrive' : ''}` : '';
     return get<Journey[]>(
-      `/journeys?from=${encodeURIComponent(enc(from))}&to=${encodeURIComponent(enc(to))}`,
+      `/journeys?from=${encodeURIComponent(enc(from))}&to=${encodeURIComponent(enc(to))}${when}`,
     );
   },
   /** Le texte saisi part au service d'adresses de l'État, via notre API (ADR 0020) */

@@ -134,6 +134,15 @@ describe('API (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/journeys?from=${CDG.id}&to=${DEFENSE.id}&at=demain`)
       .expect(400);
+    // Arriver avant une heure (F20) : le sens est transmis au service temps réel
+    const at = Math.floor(Date.now() / 1000) + 3600;
+    await request(app.getHttpServer())
+      .get(`/journeys?from=${CDG.id}&to=${DEFENSE.id}&at=${at}&by=arrive`)
+      .expect(200);
+    expect(realtime.paths.at(-1)).toContain(`at=${at}&by=arrive`);
+    await request(app.getHttpServer())
+      .get(`/journeys?from=${CDG.id}&to=${DEFENSE.id}&by=plus-tard`)
+      .expect(400);
   });
 
   it('une erreur ne se met jamais en cache', async () => {

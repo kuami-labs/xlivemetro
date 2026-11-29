@@ -48,6 +48,47 @@ type App struct {
 	lastErr   string
 	matched   int
 	disrupts  []siri.Disruption
+
+	// Réseaux d'autres jours (horaires théoriques), construits à la demande (ADR 0026)
+	netMu    sync.Mutex
+	dayNets  map[string]*journey.Network
+	dayOrder []string
+}
+
+// Jours d'avance pour les itinéraires et réseaux d'autres jours gardés en mémoire (ADR 0026).
+const (
+	horizonDays = 8
+	keptDays    = 2
+)
+
+// networkFor renvoie le moteur d'itinéraire du jour de t : celui du jour courant (temps réel
+// compris), sinon un réseau construit depuis le GTFS et gardé en cache.
+func (a *App) networkFor(t time.Time) *journey.Network {
+	d := dayOf(t)
+	a.mu.Lock()
+	cur := a.day
+	a.mu.Unlock()
+	if d == cur {
+		return a.network.Load()
+	}
+	a.netMu.Lock()
+	defer a.netMu.Unlock()
+	if n, ok := a.dayNets[d]; ok {
+		return n
+	}
+	start := time.Now()
+	n := journey.NewNetwork(ref.Build(a.feed, t))
+	if a.dayNets == nil {
+		a.dayNets = map[string]*journey.Network{}
+	}
+	a.dayNets[d] = n
+	a.dayOrder = append(a.dayOrder, d)
+	if len(a.dayOrder) > keptDays {
+		delete(a.dayNets, a.dayOrder[0])
+		a.dayOrder = a.dayOrder[1:]
+	}
+	slog.Info("réseau d'un autre jour construit", "jour", d, "durée", time.Since(start).Round(time.Millisecond))
+	return n
 }
 
 // New prépare le service. Le flux synthétique suit automatiquement le référentiel du jour.
@@ -250,8 +291,8 @@ func (a *App) Routes() http.Handler {
 		a.mu.Unlock()
 		writeJSON(w, out)
 	})
-	// Itinéraires : GET /journeys?from=IDFM:1~120,IDFM:2~300&to=IDFM:9~0&at=<unix>
-	// (arrêt~secondes de marche ; jamais de coordonnées, PRD)
+	// Itinéraires : GET /journeys?from=IDFM:1~120,IDFM:2~300&to=IDFM:9~0&at=<unix>&by=arrive
+	// (arrêt~secondes de marche ; jamais de coordonnées, PRD) ; by=arrive : arriver avant at
 	mux.HandleFunc("GET /journeys", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		from, err1 := parsePoints(q.Get("from"))
@@ -260,18 +301,29 @@ func (a *App) Routes() http.Handler {
 			http.Error(w, "paramètres from et to invalides", http.StatusBadRequest)
 			return
 		}
-		depart := a.now()
+		by := q.Get("by")
+		if by != "" && by != "depart" && by != "arrive" {
+			http.Error(w, "paramètre by invalide", http.StatusBadRequest)
+			return
+		}
+		now := a.now()
+		at := now
 		if v := q.Get("at"); v != "" {
 			sec, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || sec < depart.Unix()-3600 || sec > depart.Unix()+12*3600 {
+			if err != nil || sec < now.Unix()-3600 || sec > now.Unix()+horizonDays*24*3600 {
 				http.Error(w, "paramètre at invalide", http.StatusBadRequest)
 				return
 			}
-			depart = time.Unix(sec, 0)
+			at = time.Unix(sec, 0)
 		}
-		now := a.now()
 		times := func(t *ref.Trip) ([]int64, []int64, bool) { return a.engine.TripTimes(t, now) }
-		js := a.network.Load().Alternatives(journey.Request{From: from, To: to, Depart: depart}, times)
+		net := a.networkFor(at)
+		var js []journey.Journey
+		if by == "arrive" {
+			js = net.ArriveBy(journey.Request{From: from, To: to, Depart: at}, at.Unix(), times)
+		} else {
+			js = net.Alternatives(journey.Request{From: from, To: to, Depart: at}, times)
+		}
 		if js == nil {
 			js = []journey.Journey{}
 		}
