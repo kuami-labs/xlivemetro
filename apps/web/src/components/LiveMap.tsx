@@ -23,6 +23,7 @@ import {
 } from '@/lib/places';
 import { geolocationMessage, nearbyStations, type StationPoint } from '@/lib/nearby';
 import { journeyBounds } from '@/lib/journeyFormat';
+import { loadGuidance, saveGuidance, type SavedGuidance } from '@/lib/guidance';
 import { loadTrip, saveTrip } from '@/lib/trip';
 import { MAP_THEMES } from '@/lib/mapTheme';
 import type { WorkerIn, WorkerOut } from '@/lib/realtime.worker';
@@ -50,6 +51,7 @@ import Legend from './Legend';
 import ModeFilter from './ModeFilter';
 import RepresentationPicker from './RepresentationPicker';
 import SearchBox from './SearchBox';
+import GuidancePanel from './GuidancePanel';
 import HomePanel from './HomePanel';
 import JourneyPanel from './JourneyPanel';
 import PlaceEditor from './PlaceEditor';
@@ -119,6 +121,12 @@ function initialSelection(params: URLSearchParams): Selection {
   return null;
 }
 
+/** Lignes d'un itinéraire (le reste du réseau est masqué), null sans itinéraire. */
+function routeLines(j: Journey | null): Set<string> | null {
+  const ids = j?.legs.flatMap((l) => (!l.walk && l.line ? [l.line.id] : [])) ?? [];
+  return ids.length > 0 ? new Set(ids) : null;
+}
+
 interface RouteStop {
   at: [number, number];
   color: RGBA;
@@ -164,11 +172,12 @@ export default function LiveMap() {
   const followOffRef = useRef(false);
   const stationPointsRef = useRef<StationPoint[]>([]);
   // Itinéraire affiché sur la carte (F14)
-  const routeRef = useRef<Journey | null>(null);
+  // Guidage en cours après un rechargement : son itinéraire reste tracé
+  const routeRef = useRef<Journey | null>(loadGuidance()?.journey ?? null);
   // Adresse d'arrivée (F17) : marche finale et repère tracés sur la carte
   const destinationRef = useRef<Place | null>(null);
   // Lignes de l'itinéraire choisi : le reste du réseau est estompé (null = réseau normal)
-  const focusRef = useRef<Set<string> | null>(null);
+  const focusRef = useRef<Set<string> | null>(routeLines(routeRef.current));
   const refocusRef = useRef<() => void>(() => {});
 
   // Composant rendu seulement dans le navigateur (ssr: false) : URL et localStorage lisibles
@@ -192,6 +201,7 @@ export default function LiveMap() {
   const [zoom, setZoom] = useState(INITIAL_VIEW.zoom);
   const [nearby, setNearby] = useState<NearbyState | null>(null);
   const [journeyOpen, setJourneyOpen] = useState(false);
+  const [guidance, setGuidance] = useState<SavedGuidance | null>(() => loadGuidance());
   // Destination d'un lieu enregistré et clé de remontage du panneau d'itinéraire (F21)
   const [journeyTo, setJourneyTo] = useState<{ target?: PlaceTarget; key: number }>({ key: 0 });
   const [places, setPlaces] = useState<Places>(() => loadPlaces());
@@ -903,8 +913,7 @@ export default function LiveMap() {
   function setRoute(j: Journey | null) {
     routeRef.current = j;
     if (!j) destinationRef.current = null;
-    const ids = j?.legs.flatMap((l) => (!l.walk && l.line ? [l.line.id] : [])) ?? [];
-    focusRef.current = ids.length > 0 ? new Set(ids) : null;
+    focusRef.current = routeLines(j);
     refocusRef.current();
   }
 
@@ -964,9 +973,26 @@ export default function LiveMap() {
     }
   };
 
-  const boardFromJourney = (tripId: string, destinationId: string | null) => {
+  // Guidage pas à pas (F23) : l'itinéraire choisi reste tracé, le panneau d'itinéraire se ferme
+  const startGuidance = (journey: Journey, destination: string) => {
+    const g = { journey, destination };
+    saveGuidance(g);
+    setGuidance(g);
     setJourneyOpen(false);
-    board(tripId, destinationId);
+    select(null);
+    syncUrl();
+    // Geste du visiteur : moment légitime pour demander l'autorisation des rappels
+    if ('Notification' in window && Notification.permission === 'default') {
+      void Notification.requestPermission();
+    }
+  };
+
+  const endGuidance = () => {
+    saveGuidance(null);
+    setGuidance(null);
+    setRoute(null);
+    positionRef.current = null;
+    syncUrl();
   };
 
   const close = () => {
@@ -1076,7 +1102,10 @@ export default function LiveMap() {
         onNorth={() => mapRef.current?.easeTo({ bearing: 0 })}
       />
 
-      {!journeyOpen && !selection && !nearby && !editingSlot && (
+      {guidance && !journeyOpen && !selection && (
+        <GuidancePanel guidance={guidance} onEnd={endGuidance} />
+      )}
+      {!guidance && !journeyOpen && !selection && !nearby && !editingSlot && (
         <HomePanel
           favorites={favorites}
           places={places}
@@ -1105,7 +1134,7 @@ export default function LiveMap() {
           onToggleSaved={(t) => setPlaces(toggleSaved(t))}
           stationPoints={() => stationPointsRef.current}
           onPreview={previewJourney}
-          onBoard={boardFromJourney}
+          onStart={startGuidance}
           onPosition={(p) => {
             positionRef.current = p;
             syncUrl();

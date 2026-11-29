@@ -72,7 +72,7 @@ export default function JourneyPanel({
   places,
   onToggleSaved,
   onPreview,
-  onBoard,
+  onStart,
   onPosition,
   onClose,
 }: {
@@ -83,7 +83,8 @@ export default function JourneyPanel({
   onToggleSaved?: (t: PlaceTarget) => void;
   /** Itinéraire à tracer ; destination = adresse choisie (marche finale tracée) */
   onPreview: (j: Journey | null, destination: Place | null) => void;
-  onBoard: (tripId: string, destinationId: string | null) => void;
+  /** Démarrer le guidage pas à pas de l'itinéraire choisi (F23) */
+  onStart: (j: Journey, destination: string) => void;
   /** Position obtenue (affichée sur la carte, jamais envoyée) */
   onPosition: (p: { lat: number; lon: number; accuracy: number } | null) => void;
   onClose: () => void;
@@ -581,14 +582,17 @@ export default function JourneyPanel({
           </ol>
         )}
 
-        {ride?.tripId && (
-          <button
-            type="button"
-            onClick={() => onBoard(ride.tripId!, ride.to.id)}
-            className="h-11 rounded-[10px] border border-accent text-sm font-semibold text-accent hover:bg-accent-soft"
+        {current && ride && (
+          <Button
+            onClick={() => onStart(current, destName ?? current.legs.at(-1)?.to.name ?? '')}
+            icon={
+              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M6 4 L15 10 L6 16 Z" fill="currentColor" />
+              </svg>
+            }
           >
-            Je prends ce train ({ride.line?.shortName} vers {ride.headsign})
-          </button>
+            Démarrer
+          </Button>
         )}
         <p className="text-xs text-muted">
           Métro, RER et tram uniquement. Horaires et positions estimés.
